@@ -2123,3 +2123,67 @@ recorded in DIVERGENCES.md.
   shared libraries are not provided. Tests that call libexpat internals
   remain unsupported (D-060).
 
+## D-069 The input buffer from the memory suite; what stays in the Rust allocator (2026-12-05)
+
+- **Context.** CPython's `pyexpat` creates every parser with
+  `XML_ParserCreate_MM` and `PyMem_Malloc`, `PyMem_Realloc` and
+  `PyMem_Free`. `XML_GetBuffer` returned space inside the Rust parser's
+  own buffer, so the pointer a caller fills came from outside the suite it
+  supplied. The `PyMem` canary of laputa-systems/python-build (branch
+  `proof/expat-rs-buffer`) failed on that ownership check.
+- **Decision.** The C interface keeps a per-parser input buffer allocated
+  with the parser's suite (`malloc_fcn`, grown with `realloc_fcn`, freed
+  with `free_fcn` by `XML_ParserReset` and `XML_ParserFree`); a refused
+  growth keeps the previous block and reports `XML_ERROR_NO_MEMORY`.
+  `XML_GetBuffer` reserves space in the Rust parser as before and returns
+  that block. `XML_ParseBuffer` copies the next filled bytes of the block,
+  from where the last `XML_ParseBuffer` stopped, into the Rust parser's
+  free space (`Parser::reserved_buffer`, which does not reserve again, so
+  the reparse heuristic still sees the size of the caller's request, as
+  `m_lastBufferRequestSize` does in libexpat) and parses them. The Rust
+  parser decides `XML_ERROR_NO_BUFFER` and `XML_ERROR_INVALID_ARGUMENT`
+  from its own buffer, as libexpat does, so a parse that continues in the
+  same space, or a zero-length final call, needs no new `XML_GetBuffer`.
+- **Allocations that do not go through the suite.** With a suite, the
+  suite receives libexpat's calls in libexpat's order and sizes (D-060),
+  the content models handed to the element declaration handler,
+  `XML_MemMalloc`/`XML_MemRealloc`/`XML_MemFree` and now the input
+  buffer. The following come from the Rust global allocator (the C
+  library's `malloc`):
+  - the parser handle (`XML_ParserStruct`);
+  - all parser storage in `crates/expat`: its own input buffer, string
+    pools, hash tables, the tag, binding and open-entity stacks, attribute
+    arrays, DTD tables and content-model scaffolding, entity text, the
+    shared control block and unknown-encoding tables;
+  - the C interface's bookkeeping: the accounting tables of `CSuite`, the
+    `Arc` holding it, copies of the base and encoding names, and the
+    scratch text and attribute arrays passed to handlers;
+  - the standard library's own allocations (thread-locals, hash keys).
+- **Why.** `crates/expat` is `#![forbid(unsafe_code)]` and stores its data
+  in `alloc` collections; giving each parser an allocator needs the
+  unstable `allocator_api` or a rewrite onto allocator-aware collections
+  throughout the port. A `#[global_allocator]` that forwards to the
+  current parser's suite is not sound for suites with caller-side
+  preconditions: the standard library frees memory outside any parser
+  call (thread-local destructors at thread exit), where for example
+  `PyMem_Free` must not run without the GIL, and a static library cannot
+  install a global allocator without imposing it on every Rust component
+  linked into the same program. Routing the real allocations would also
+  change the calls the suite sees, which libexpat's allocation-failure
+  tests and `oom_diff` compare call by call.
+- **Consequences.** A suite that accounts memory (`tracemalloc` through
+  `PyMem`) sees libexpat-sized blocks and the input buffer, not the
+  parser's real footprint, which is held in addition to them. Each time
+  `XML_GetBuffer` allocates or grows the input buffer, the suite receives
+  one call more than from libexpat (the input buffer besides libexpat's
+  accounting block for it).
+- **Check.** `input_buffer_comes_from_the_supplied_suite` (unit test, also
+  under Miri) and `crates/expat-capi/tests/c/staticlib_check.c` (C, against
+  the installed static library) repeat the python-build canary without
+  CPython: external entity parser, refused maximum request, zero-length,
+  growth, refused growth keeping the old block, parse, reset and cleanup
+  with no block left. `parse_buffer_continues_where_the_last_one_stopped`
+  repeats libexpat's `test_parse_buffer_exceeds_buffer` and parses a
+  document in two pieces of one `XML_GetBuffer` space.
+  `scripts/capi-check.sh` asks for more space than it fills on every
+  other `XML_GetBuffer` call and compares with libexpat.

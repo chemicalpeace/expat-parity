@@ -709,7 +709,9 @@ static void run(const char *doc, long len, long chunk, int ns, int handlers,
     int last = off + n >= len;
     enum XML_Status st;
     if (buffer) {
-      void *space = XML_GetBuffer(g_parser, (int)n);
+      long call = chunk > 0 ? off / chunk : 0;
+      long short_read_spare = call % 2 ? chunk : 0;
+      void *space = XML_GetBuffer(g_parser, (int)(n + short_read_spare));
       if (! space) {
         printf(" getbuffer error=%d\n", (int)XML_GetErrorCode(g_parser));
         break;

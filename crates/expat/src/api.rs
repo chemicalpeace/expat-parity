@@ -351,6 +351,15 @@ impl Parser {
         }
     }
 
+    /// The next `len` bytes of free space in the input buffer, where
+    /// [`Parser::parse_buffer`] reads next, without reserving more as
+    /// [`Parser::buffer`] does, so the parser keeps the length of the last
+    /// `buffer` request. `None` when there is no input buffer or fewer than
+    /// `len` bytes are free.
+    pub fn reserved_buffer(&mut self, len: usize) -> Option<&mut [u8]> {
+        self.inner.buffer_space(c_len(len))
+    }
+
     /// Parses the first `len` bytes of the space [`Parser::buffer`]
     /// returned (`XML_ParseBuffer`), with no handler; `is_final` marks the
     /// last piece. The result is that of [`Parser::parse`]. Without an
