@@ -2291,7 +2291,9 @@ pub unsafe extern "C" fn XML_GetBuffer(parser: XML_Parser, len: c_int) -> *mut c
     if state.busy.get() || state.closed() {
         return std::ptr::null_mut();
     }
-    let n = usize::try_from(len).map_or(usize::MAX, |n| n);
+    // A negative `len` becomes a length the parser refuses with
+    // `XML_ERROR_NO_MEMORY`, as libexpat refuses it.
+    let n = usize::try_from(len).unwrap_or(usize::MAX);
     match state.with_parser(|parser| parser.buffer(n).map(|_| ()).map_err(|e| e.code())) {
         Some(Ok(())) => {}
         Some(Err(code)) => {
