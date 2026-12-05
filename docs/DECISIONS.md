@@ -2187,3 +2187,25 @@ recorded in DIVERGENCES.md.
   document in two pieces of one `XML_GetBuffer` space.
   `scripts/capi-check.sh` asks for more space than it fills on every
   other `XML_GetBuffer` call and compares with libexpat.
+
+## D-070 Static library for the fleet (2026-12-05)
+
+- **Decision.** `scripts/build-staticlib.sh [TARGET]` (`make staticlib
+  TARGET=...`) installs `lib/libexpat.a`, the vendored libexpat 2.10.0
+  `expat.h` and `expat_external.h`, and `lib/pkgconfig/expat.pc`, whose
+  `Libs.private` carries the native libraries the Rust standard library
+  needs, for `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` and
+  `aarch64-apple-darwin`.
+- **Check.** `scripts/staticlib-check.sh` (`make test` on each target)
+  requires every name in `crates/expat-capi/tests/pyexpat-symbols.txt` to
+  be a defined text symbol of the archive, then links
+  `staticlib_check.c` against it through the installed headers and runs
+  it. The list holds the 57 Expat functions CPython 3.15.1's
+  `Modules/pyexpat.c` calls when compiled against Expat 2.8.1's `expat.h`
+  and CPython's `Modules/expat/expat_config.h` (`nm -u` of the object).
+  Against 2.10.0's header `pyexpat.c` calls the `*64` position functions
+  instead of `XML_GetCurrentLineNumber`, `XML_GetCurrentColumnNumber` and
+  `XML_GetCurrentByteIndex`; the library exports both.
+  `a_panic_inside_an_exported_function_aborts_instead_of_unwinding` panics
+  inside an exported function in a child process and requires `SIGABRT`
+  with the non-unwinding panic message, so a panic never unwinds into C.
