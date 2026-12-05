@@ -2197,11 +2197,12 @@ recorded in DIVERGENCES.md.
   needs, for `x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` and
   `aarch64-apple-darwin`.
 - **Check.** `scripts/staticlib-check.sh` (`make test` on each target)
-  requires every name in `crates/expat-capi/tests/pyexpat-symbols.txt` to
-  be a defined text symbol of the archive, then links
-  `staticlib_check.c` against it through the installed headers and runs
-  it. The list holds the 57 Expat functions CPython 3.15.1's
-  `Modules/pyexpat.c` calls when compiled against Expat 2.8.1's `expat.h`
+  links `staticlib_check.c` against the archive through the installed
+  header, with a table that takes the address of every name in
+  `crates/expat-capi/tests/pyexpat-symbols.txt`, so a name the header
+  does not declare or the archive does not define fails the build; the
+  program then runs the canary sequence. The list holds the 57 Expat
+  functions CPython 3.15.1's `Modules/pyexpat.c` calls when compiled against Expat 2.8.1's `expat.h`
   and CPython's `Modules/expat/expat_config.h` (`nm -u` of the object).
   Against 2.10.0's header `pyexpat.c` calls the `*64` position functions
   instead of `XML_GetCurrentLineNumber`, `XML_GetCurrentColumnNumber` and
