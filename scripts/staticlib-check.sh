@@ -24,8 +24,12 @@ if [ -s "$work/missing.txt" ]; then
 fi
 echo "staticlib-check: $(wc -l < "$work/required.txt" | tr -d ' ') pyexpat symbols exported"
 
+# pyexpat is compiled with CPython's expat_config.h (XML_DTD, XML_GE 1) and
+# calls names that libexpat 2.10.0's header marks deprecated.
 {
-  printf '#include <expat.h>\n\nvoid (*const pyexpat_symbols[])(void) = {\n'
+  printf '#define XML_DTD\n#define XML_GE 1\n#include <expat.h>\n\n'
+  printf '#pragma GCC diagnostic ignored "-Wdeprecated-declarations"\n\n'
+  printf 'void (*const pyexpat_symbols[])(void) = {\n'
   sed 's/.*/    (void (*)(void))&,/' "$list"
   printf '};\nconst unsigned pyexpat_symbol_count\n'
   printf '    = sizeof pyexpat_symbols / sizeof pyexpat_symbols[0];\n'
