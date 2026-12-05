@@ -17,8 +17,9 @@ cargo build -q --release -p expat-capi
 "$CC" -O1 -w -DXML_STATIC -Icrates/expat-oracle/shim "-I$lib" \
   crates/expat-capi/tests/c/trace.c "$lib/xmlparse.c" "$lib/xmlrole.c" \
   "$lib/xmltok.c" "$lib/xcs.c" "$lib/random_dev_urandom.c" -o "$OUT/trace-c"
+read -ra native <<<"$(scripts/native-static-libs.sh)"
 "$CC" -O1 -w "-I$lib" crates/expat-capi/tests/c/trace.c \
-  target/release/libexpat_capi.a -lpthread -ldl -lm -o "$OUT/trace-rs"
+  target/release/libexpat_capi.a "${native[@]}" -o "$OUT/trace-rs"
 
 python3 - "$OUT/docs" <<'PY'
 import json, sys, pathlib

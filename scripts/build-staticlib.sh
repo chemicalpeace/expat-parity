@@ -13,13 +13,7 @@ headers=crates/expat-oracle/vendor/expat/lib
 cargo build --locked --release -p expat-capi --target "$target"
 rm -rf "$out"
 mkdir -p "$out/lib/pkgconfig" "$out/include"
-probe=$(printf '' | rustc --edition 2024 --crate-type staticlib --crate-name native_libs \
-  --target "$target" --print native-static-libs -o "$out/native-libs.a" - 2>&1) || {
-  printf '%s\n' "$probe" >&2
-  exit 1
-}
-rm -f "$out/native-libs.a"
-native=$(printf '%s\n' "$probe" | sed -n 's/.*native-static-libs: //p')
+native=$(scripts/native-static-libs.sh "$target")
 version=$(awk '$2 == "define" && $3 ~ /^XML_(MAJOR|MINOR|MICRO)_VERSION$/ { print $4 }' \
   "$headers/expat.h" | paste -sd. -)
 
