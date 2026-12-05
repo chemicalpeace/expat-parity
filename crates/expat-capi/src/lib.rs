@@ -1423,6 +1423,8 @@ fn pieces(
 /// `parser` is `NULL` or a handle from `XML_ParserCreate` or
 /// `XML_ParserCreateNS` that was not freed.
 unsafe fn state<'a>(parser: XML_Parser) -> Option<&'a XML_ParserStruct> {
+    #[cfg(test)]
+    tests::on_entry();
     // SAFETY: by the caller's contract the pointer is NULL or points to a
     // live `XML_ParserStruct` made by `Box::into_raw`; only shared
     // references to it are ever formed.

@@ -579,6 +579,11 @@ struct SuiteBlocks {
 
 thread_local! {
     static SUITE_BLOCKS: RefCell<SuiteBlocks> = RefCell::new(SuiteBlocks::default());
+    static PANIC_ON_ENTRY: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn on_entry() {
+    assert!(!PANIC_ON_ENTRY.get(), "injected panic inside an exported function");
 }
 
 unsafe extern "C" fn tracked_malloc(size: usize) -> *mut c_void {
@@ -719,4 +724,41 @@ fn parse_buffer_continues_where_the_last_one_stopped() {
         assert_eq!(XML_GetErrorCode(p), XML_ERROR_NONE);
         XML_ParserFree(p);
     }
+}
+
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn a_panic_inside_an_exported_function_aborts_instead_of_unwinding() {
+    use std::os::unix::process::ExitStatusExt;
+    const CHILD: &str = "EXPAT_CAPI_PANIC_CHILD";
+    const SIGABRT: i32 = 6;
+    if std::env::var_os(CHILD).is_some() {
+        // SAFETY: NULL selects the default encoding.
+        let p = unsafe { XML_ParserCreate(std::ptr::null()) };
+        PANIC_ON_ENTRY.set(true);
+        // SAFETY: `p` is live.
+        let caught =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { XML_GetErrorCode(p) }));
+        println!("unwound into the caller: {}", caught.is_err());
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args([
+            "--exact",
+            "tests::a_panic_inside_an_exported_function_aborts_instead_of_unwinding",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .expect("the test executable runs");
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    let stderr = String::from_utf8_lossy(&child.stderr);
+    assert_eq!(
+        child.status.signal(),
+        Some(SIGABRT),
+        "the panic must abort the process\nstdout: {stdout}\nstderr: {stderr}"
+    );
+    assert!(stderr.contains("injected panic inside an exported function"), "{stderr}");
+    assert!(stderr.contains("panic in a function that cannot unwind"), "{stderr}");
+    assert!(!stdout.contains("unwound into the caller"), "{stdout}");
 }
