@@ -1,0 +1,80 @@
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  MUSL_IMAGE: ghcr.io/joshuarli/musl-toolchain@sha256:5f6f992eb3c671fde7f41bdd93b07da10ba96bb5a476d99544ad21d6f0dfe9f7
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+jobs:
+  linux:
+    name: test (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-26.04
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-26.04-arm
+            target: aarch64-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: make test in the fleet musl toolchain image
+        run: docker run --rm --init -e CARGO_TERM_COLOR -v "$GITHUB_WORKSPACE:/work" -w /work "$MUSL_IMAGE" make test
+
+  macos:
+    name: test (aarch64-apple-darwin)
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain
+      - uses: laputa-systems/buildlib/setup@232ff3c587ba7561129c22dbec21348ec315a534 # v0.9.0
+        with:
+          tools: kache
+          lock: .github/tools.lock.json
+      - id: repomod-kache
+        uses: laputa-systems/buildlib/kache-restore@232ff3c587ba7561129c22dbec21348ec315a534 # v0.9.0
+        with:
+          target: aarch64-apple-darwin
+      - run: make test
+      - uses: laputa-systems/buildlib/kache-save@232ff3c587ba7561129c22dbec21348ec315a534 # v0.9.0
+        with:
+          key: ${{ steps.repomod-kache.outputs.key }}
+          cache-hit: ${{ steps.repomod-kache.outputs.cache-hit }}
+
+  miri:
+    name: miri
+    runs-on: ubuntu-26.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup component add miri
+      - run: make miri
