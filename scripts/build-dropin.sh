@@ -13,7 +13,13 @@ OUT=${OUT_DROPIN:-${OUT:-target/dropin}}
 TARGET_DIR=${TARGET_DIR:-target/dropin-build}
 lib=crates/expat-oracle/vendor/expat/lib
 
-RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-soname,libexpat.so.1" \
+# musl targets link the C runtime statically by default, which drops the
+# cdylib; the shared library takes the system's dynamic musl instead.
+crt=
+case $(rustc -vV | sed -n 's/^host: //p') in
+  *-musl) crt="-C target-feature=-crt-static" ;;
+esac
+RUSTFLAGS="${RUSTFLAGS:-} $crt -C link-arg=-Wl,-soname,libexpat.so.1" \
   cargo build -q --release -p expat-capi --target-dir "$TARGET_DIR" "$@"
 
 mkdir -p "$OUT/lib" "$OUT/include"
