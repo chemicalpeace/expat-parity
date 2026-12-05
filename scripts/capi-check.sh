@@ -1,9 +1,9 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Builds crates/expat-capi/tests/c/trace.c once against the vendored
 # libexpat 2.10.0 and once against expat-capi, runs both on the upstream
 # test vectors and on tests/vectors/handwritten-rich.xml, and fails if the
 # outputs differ (module 13, D-047).
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")/.."
 
 CC=${CC:-cc}
@@ -17,8 +17,15 @@ cargo build -q --release -p expat-capi
 "$CC" -O1 -w -DXML_STATIC -Icrates/expat-oracle/shim "-I$lib" \
   crates/expat-capi/tests/c/trace.c "$lib/xmlparse.c" "$lib/xmlrole.c" \
   "$lib/xmltok.c" "$lib/xcs.c" "$lib/random_dev_urandom.c" -o "$OUT/trace-c"
+native=$(scripts/native-static-libs.sh)
+set --
+while IFS= read -r flag; do
+  if [ -n "$flag" ]; then set -- "$@" "$flag"; fi
+done <<EOF
+$native
+EOF
 "$CC" -O1 -w "-I$lib" crates/expat-capi/tests/c/trace.c \
-  target/release/libexpat_capi.a -lpthread -ldl -lm -o "$OUT/trace-rs"
+  target/release/libexpat_capi.a "$@" -o "$OUT/trace-rs"
 
 python3 - "$OUT/docs" <<'PY'
 import json, sys, pathlib

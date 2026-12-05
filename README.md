@@ -12,6 +12,46 @@ fuzzing against the vendored C reference. The crate is published as `expat`.
 > [`docs/STATE.md`](https://github.com/chemicalpeace/expat-parity/blob/main/docs/STATE.md)
 > for exactly what is done.
 
+## Laputa Systems fork
+
+This is the laputa-systems fork of
+[chemicalpeace/expat-parity](https://github.com/chemicalpeace/expat-parity),
+based on upstream commit `ba46312c72`. It supplies the fleet's Expat: a
+static `libexpat.a` with libexpat's headers, for
+`x86_64-unknown-linux-musl`, `aarch64-unknown-linux-musl` and
+`aarch64-apple-darwin`.
+
+```sh
+make staticlib TARGET=x86_64-unknown-linux-musl
+# target/staticlib/x86_64-unknown-linux-musl/{include,lib/libexpat.a,lib/pkgconfig/expat.pc}
+PKG_CONFIG_PATH=target/staticlib/x86_64-unknown-linux-musl/lib/pkgconfig \
+  pkg-config --static --cflags --libs expat
+```
+
+What the fork adds to upstream:
+
+- `XML_GetBuffer` returns space allocated with the parser's
+  `XML_Memory_Handling_Suite`, as CPython's `pyexpat` requires with
+  `PyMem`. Which allocations still come from the Rust allocator, and why,
+  is in D-069.
+- The static library, its install layout and a check that it exports the 57
+  functions CPython 3.15's `pyexpat` calls and never unwinds a panic into
+  C (D-070).
+- Fixes to the C checks on musl: `scripts/build-dropin.sh` keeps the shared
+  library, and `trace.c` frees external entity parsers before their parent.
+- `make test`, `make lint` and `make miri`, run by `.github/workflows/` on
+  ubuntu-26.04, ubuntu-26.04-arm (in the fleet's musl toolchain image) and
+  xcode-27. Upstream's `ci.yml`, `bench.yml`, `dropin.yml` and
+  `upstream.yml` do not run here; their formatting, coverage, fuzzing,
+  `cargo deny`, packaging and Windows jobs, and the weekly libexpat
+  comparison in `docs/RELEASING.md`, stay upstream.
+
+Upstream tracking: `main` follows upstream `main` by merge, through a pull
+request that passes `make test`, `make lint` and `make miri`. Each fix
+here that upstream could take has an issue in this repository labelled
+`upstream-draft`, holding the text that would go upstream; nothing is
+posted upstream without the owner's consent.
+
 ## Why
 
 libexpat is embedded almost everywhere XML is parsed (CPython, browsers, OS

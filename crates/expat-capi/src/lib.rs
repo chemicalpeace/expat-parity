@@ -64,7 +64,9 @@
 //! - `XML_ParserCreate_MM` with a suite: the parser's data lives in the
 //!   Rust allocator, and the suite receives the calls libexpat would make,
 //!   in libexpat's order and with libexpat's sizes, on blocks this library
-//!   keeps and frees with the parser (D-060). A failing call makes the
+//!   keeps and frees with the parser (D-060). The space `XML_GetBuffer`
+//!   returns is allocated with the suite, one call more than libexpat
+//!   makes whenever it allocates or grows (D-069). A failing call makes the
 //!   parse fail where libexpat's does. After `XML_ParserReset` the parser
 //!   keeps its bindings, as libexpat does, but not its other buffers and
 //!   tables, so later calls can differ from libexpat's.
@@ -460,6 +462,8 @@ pub struct XML_ParserStruct {
     /// with external entity parsers (D-060).
     suite: std::cell::RefCell<Option<std::sync::Arc<mem::CSuite>>>,
     mem: Cell<Mem>,
+    /// Caller-visible input bytes returned to C, allocated with `mem`.
+    input_buffer: RefCell<InputBuffer>,
     /// A base set by `XML_SetBase` from inside a handler, for the parser
     /// to take ([`Handler::take_base`]).
     pending_base: RefCell<Option<Option<Vec<u8>>>>,
@@ -487,6 +491,68 @@ pub struct XML_ParserStruct {
     /// Stops the parser from inside a handler (`XML_StopParser`).
     stopper: Stopper,
     inner: UnsafeCell<Inner>,
+}
+
+struct InputBuffer {
+    ptr: *mut c_void,
+    capacity: usize,
+    len: usize,
+    parsed: usize,
+    mem: Mem,
+}
+
+impl InputBuffer {
+    fn new(mem: Mem) -> Self {
+        Self {
+            ptr: std::ptr::null_mut(),
+            capacity: 0,
+            len: 0,
+            parsed: 0,
+            mem,
+        }
+    }
+
+    fn get(&mut self, len: usize) -> *mut c_void {
+        let needed = len.max(1);
+        if needed > self.capacity {
+            let replacement = if self.ptr.is_null() {
+                // SAFETY: this is the parser's malloc callback.
+                unsafe { (self.mem.malloc)(needed) }
+            } else {
+                // SAFETY: ptr is live from the same suite; failed realloc
+                // leaves it valid and all fields remain unchanged.
+                unsafe { (self.mem.realloc)(self.ptr, needed) }
+            };
+            if replacement.is_null() {
+                return std::ptr::null_mut();
+            }
+            self.ptr = replacement;
+            self.capacity = needed;
+        }
+        self.len = len;
+        self.parsed = 0;
+        self.ptr
+    }
+
+    fn reset(&mut self) {
+        if !self.ptr.is_null() {
+            // SAFETY: ptr came from this parser's matching allocator.
+            unsafe { (self.mem.free)(self.ptr) };
+        }
+        self.ptr = std::ptr::null_mut();
+        self.capacity = 0;
+        self.len = 0;
+        self.parsed = 0;
+    }
+}
+
+impl Drop for InputBuffer {
+    fn drop(&mut self) {
+        if !self.ptr.is_null() {
+            // SAFETY: ptr came from this parser's matching allocator.
+            unsafe { (self.mem.free)(self.ptr) };
+        }
+    }
 }
 
 /// `XML_Parser`.
@@ -579,6 +645,7 @@ impl XML_ParserStruct {
             parent: Cell::new(std::ptr::null_mut()),
             suite: std::cell::RefCell::new(None),
             mem: Cell::new(Mem::default()),
+            input_buffer: RefCell::new(InputBuffer::new(Mem::default())),
             pending_base: RefCell::new(None),
             salt_set: Cell::new(false),
             bl_maximum: Cell::new(parser.billion_laughs_maximum_amplification()),
@@ -1356,6 +1423,8 @@ fn pieces(
 /// `parser` is `NULL` or a handle from `XML_ParserCreate` or
 /// `XML_ParserCreateNS` that was not freed.
 unsafe fn state<'a>(parser: XML_Parser) -> Option<&'a XML_ParserStruct> {
+    #[cfg(test)]
+    tests::on_entry();
     // SAFETY: by the caller's contract the pointer is NULL or points to a
     // live `XML_ParserStruct` made by `Box::into_raw`; only shared
     // references to it are ever formed.
@@ -1779,6 +1848,7 @@ pub unsafe extern "C" fn XML_ExternalEntityParserCreate(
     c.unknown_encoding.set(s.unknown_encoding.get());
     c.default_expand.set(s.default_expand.get());
     c.mem.set(s.mem.get());
+    c.input_buffer.borrow_mut().mem = s.mem.get();
     c.suite.replace(s.suite.borrow().clone());
     c.salt_set.set(s.salt_set.get());
     c.bl_maximum.set(s.bl_maximum.get());
@@ -2202,10 +2272,12 @@ pub unsafe extern "C" fn XML_ResumeParser(parser: XML_Parser) -> XML_Status {
     })
 }
 
-/// `XML_GetBuffer`: space for `len` bytes of input in the parser's buffer,
-/// to be filled and then parsed with `XML_ParseBuffer`, or `NULL` with the
-/// error code set (`XML_ERROR_NO_MEMORY` for a negative `len`). The space
-/// is valid until the next call on the parser.
+/// `XML_GetBuffer`: space for `len` bytes of input, allocated with the
+/// parser's memory functions, to be filled and then parsed with
+/// `XML_ParseBuffer`, or `NULL` with the error code set
+/// (`XML_ERROR_NO_MEMORY` for a negative `len` or a refused allocation,
+/// which keeps the previous space). The space is valid until the next call
+/// on the parser.
 ///
 /// # Safety
 ///
@@ -2216,31 +2288,39 @@ pub unsafe extern "C" fn XML_GetBuffer(parser: XML_Parser, len: c_int) -> *mut c
     let Some(state) = (unsafe { state(parser) }) else {
         return std::ptr::null_mut();
     };
+    if state.busy.get() || state.closed() {
+        return std::ptr::null_mut();
+    }
     // A negative `len` becomes a length the parser refuses with
     // `XML_ERROR_NO_MEMORY`, as libexpat refuses it.
     let n = usize::try_from(len).unwrap_or(usize::MAX);
-    let got = state.with_parser(|p| match p.buffer(n) {
-        Ok(space) => Ok(space.as_mut_ptr()),
-        Err(e) => Err(e.code()),
-    });
-    match got {
-        Some(Ok(ptr)) => ptr.cast(),
+    match state.with_parser(|parser| parser.buffer(n).map(|_| ()).map_err(|e| e.code())) {
+        Some(Ok(())) => {}
         Some(Err(code)) => {
             state.error_code.set(error(code));
-            std::ptr::null_mut()
+            return std::ptr::null_mut();
         }
-        // Called from inside a handler: refused without an error code, as
-        // in libexpat 2.10.0.
-        None => std::ptr::null_mut(),
+        None => return std::ptr::null_mut(),
     }
+    let Ok(mut buffer) = state.input_buffer.try_borrow_mut() else {
+        return std::ptr::null_mut();
+    };
+    let pointer = buffer.get(n);
+    if pointer.is_null() {
+        state.error_code.set(error(ErrorCode::NoMemory));
+    }
+    pointer
 }
 
-/// `XML_ParseBuffer`: parses the first `len` bytes written into the space
-/// `XML_GetBuffer` returned; `is_final` non-zero marks the last piece.
+/// `XML_ParseBuffer`: parses the next `len` bytes written into the space
+/// `XML_GetBuffer` returned, from where the last `XML_ParseBuffer` stopped;
+/// `is_final` non-zero marks the last piece.
 ///
 /// # Safety
 ///
-/// `parser` is `NULL` or a live handle.
+/// `parser` is `NULL` or a live handle. The bytes this call parses that
+/// lie within the space the last successful `XML_GetBuffer` call returned
+/// have been initialized.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn XML_ParseBuffer(
     parser: XML_Parser,
@@ -2254,9 +2334,49 @@ pub unsafe extern "C" fn XML_ParseBuffer(
     if state.busy.get() {
         return XML_STATUS_ERROR;
     }
-    // A negative `len` becomes a length the parser refuses with
-    // `XML_ERROR_INVALID_ARGUMENT`, as libexpat refuses it.
-    let n = usize::try_from(len).unwrap_or(usize::MAX);
+    if state.closed() {
+        state.error_code.set(error(ErrorCode::Finished));
+        return XML_STATUS_ERROR;
+    }
+    let Ok(n) = usize::try_from(len) else {
+        state.error_code.set(error(ErrorCode::InvalidArgument));
+        return XML_STATUS_ERROR;
+    };
+    match state.stopper.parsing_status() {
+        ParsingStatus::Suspended => {
+            state.error_code.set(error(ErrorCode::Suspended));
+            return XML_STATUS_ERROR;
+        }
+        ParsingStatus::Finished => {
+            state.error_code.set(error(ErrorCode::Finished));
+            return XML_STATUS_ERROR;
+        }
+        ParsingStatus::Initialized | ParsingStatus::Parsing => {}
+    }
+    if n > 0 {
+        let Ok(mut buffer) = state.input_buffer.try_borrow_mut() else {
+            return XML_STATUS_ERROR;
+        };
+        let start = buffer.parsed;
+        let filled = n.min(buffer.len.saturating_sub(start));
+        let copied = state.with_parser(|parser| {
+            parser.reserved_buffer(n).map(|space| {
+                if filled > 0 {
+                    let source = buffer.ptr.cast::<u8>().wrapping_add(start);
+                    // SAFETY: the caller initialized the bytes it parses
+                    // within the `buffer.len <= buffer.capacity` bytes the
+                    // last successful `XML_GetBuffer` returned, so the
+                    // `filled` bytes at `source`, which end at or before
+                    // `buffer.len`, are readable; `space` holds
+                    // `n >= filled` bytes of the parser's own buffer.
+                    unsafe { std::ptr::copy_nonoverlapping(source, space.as_mut_ptr(), filled) };
+                }
+            })
+        });
+        if copied.flatten().is_some() {
+            buffer.parsed = start.saturating_add(n);
+        }
+    }
     run(state, |parser, dispatch, events| {
         parser.parse_buffer_with_events(dispatch, events, n, is_final != 0)
     })
@@ -3046,6 +3166,9 @@ pub unsafe extern "C" fn XML_ParserReset(
     if s.with_parser(|p| p.reset(name, salt())) != Some(true) {
         return 0;
     }
+    if let Ok(mut buffer) = s.input_buffer.try_borrow_mut() {
+        buffer.reset();
+    }
     #[cfg(feature = "testing")]
     {
         let on = testing::reparse_deferral_default();
@@ -3155,6 +3278,7 @@ pub unsafe extern "C" fn XML_ParserCreate_MM(
         return std::ptr::null_mut();
     };
     state.mem.set(mem);
+    state.input_buffer.borrow_mut().mem = mem;
     state.suite.replace(Some(suite));
     into_handle(state)
 }

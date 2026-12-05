@@ -568,3 +568,197 @@ fn unknown_encodings_through_the_c_functions() {
     assert_eq!(RELEASED.load(Ordering::SeqCst), 3);
     assert_eq!(log.lines, ["chars \u{101}"]);
 }
+
+#[derive(Default)]
+struct SuiteBlocks {
+    live: Vec<(usize, usize)>,
+    stray_pointer: bool,
+    refuse_all: bool,
+    refuse_realloc_of: usize,
+}
+
+thread_local! {
+    static SUITE_BLOCKS: RefCell<SuiteBlocks> = RefCell::new(SuiteBlocks::default());
+    static PANIC_ON_ENTRY: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn on_entry() {
+    assert!(!PANIC_ON_ENTRY.get(), "injected panic inside an exported function");
+}
+
+unsafe extern "C" fn tracked_malloc(size: usize) -> *mut c_void {
+    if SUITE_BLOCKS.with_borrow(|b| b.refuse_all) {
+        return std::ptr::null_mut();
+    }
+    let size = size.max(1);
+    // SAFETY: the C library's `malloc` accepts any size.
+    let block = unsafe { malloc(size) };
+    if !block.is_null() {
+        SUITE_BLOCKS.with_borrow_mut(|b| b.live.push((block.addr(), size)));
+    }
+    block
+}
+
+unsafe extern "C" fn tracked_realloc(block: *mut c_void, size: usize) -> *mut c_void {
+    if block.is_null() {
+        // SAFETY: a `NULL` block makes `realloc` a `malloc`.
+        return unsafe { tracked_malloc(size) };
+    }
+    let (index, refused) = SUITE_BLOCKS.with_borrow(|b| {
+        let index = b.live.iter().position(|&(start, _)| start == block.addr());
+        (index, b.refuse_all || b.refuse_realloc_of == block.addr())
+    });
+    let Some(index) = index else {
+        SUITE_BLOCKS.with_borrow_mut(|b| b.stray_pointer = true);
+        return std::ptr::null_mut();
+    };
+    if refused {
+        return std::ptr::null_mut();
+    }
+    let size = size.max(1);
+    // SAFETY: `block` is live and came from this suite's `malloc`.
+    let moved = unsafe { realloc(block, size) };
+    if !moved.is_null() {
+        SUITE_BLOCKS.with_borrow_mut(|b| b.live[index] = (moved.addr(), size));
+    }
+    moved
+}
+
+unsafe extern "C" fn tracked_free(block: *mut c_void) {
+    if block.is_null() {
+        return;
+    }
+    let index =
+        SUITE_BLOCKS.with_borrow(|b| b.live.iter().position(|&(start, _)| start == block.addr()));
+    let Some(index) = index else {
+        SUITE_BLOCKS.with_borrow_mut(|b| b.stray_pointer = true);
+        return;
+    };
+    SUITE_BLOCKS.with_borrow_mut(|b| b.live.swap_remove(index));
+    // SAFETY: `block` is live, came from this suite and is freed once.
+    unsafe { free(block) };
+}
+
+fn suite_owns(pointer: *mut c_void, len: usize) -> bool {
+    SUITE_BLOCKS.with_borrow(|b| {
+        b.live.iter().any(|&(start, size)| {
+            pointer
+                .addr()
+                .checked_sub(start)
+                .is_some_and(|offset| offset < size && len <= size - offset)
+        })
+    })
+}
+
+#[test]
+fn input_buffer_comes_from_the_supplied_suite() {
+    let suite = XML_Memory_Handling_Suite {
+        malloc_fcn: Some(tracked_malloc),
+        realloc_fcn: Some(tracked_realloc),
+        free_fcn: Some(tracked_free),
+    };
+    let doc = b"<root>ok</root>";
+    let doc_len = c_int::try_from(doc.len()).expect("the document is small");
+    // SAFETY: `suite` holds three functions that behave as `malloc`,
+    // `realloc` and `free`; every parser is live where it is used and each
+    // buffer is written within the length requested for it.
+    unsafe {
+        let p = XML_ParserCreate_MM(std::ptr::null(), &raw const suite, std::ptr::null());
+        assert!(!p.is_null());
+
+        let child = XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null());
+        assert!(!child.is_null());
+        assert!(suite_owns(XML_GetBuffer(child, 8), 8), "external parser buffer");
+        XML_ParserFree(child);
+
+        SUITE_BLOCKS.with_borrow_mut(|b| b.refuse_all = true);
+        assert!(XML_GetBuffer(p, c_int::MAX).is_null());
+        assert_eq!(XML_GetErrorCode(p), error(ErrorCode::NoMemory));
+        SUITE_BLOCKS.with_borrow_mut(|b| b.refuse_all = false);
+
+        assert!(suite_owns(XML_GetBuffer(p, 0), 1), "zero-length request");
+        assert!(suite_owns(XML_GetBuffer(p, 8), 8), "first request");
+        let buffer = XML_GetBuffer(p, 4096);
+        assert!(suite_owns(buffer, 4096), "grown buffer");
+
+        SUITE_BLOCKS.with_borrow_mut(|b| b.refuse_realloc_of = buffer.addr());
+        assert!(XML_GetBuffer(p, 1 << 20).is_null());
+        assert_eq!(XML_GetErrorCode(p), error(ErrorCode::NoMemory));
+        assert!(suite_owns(buffer, 4096), "a refused growth keeps the old buffer");
+        SUITE_BLOCKS.with_borrow_mut(|b| b.refuse_realloc_of = 0);
+
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buffer.cast::<u8>(), doc.len());
+        assert_eq!(XML_ParseBuffer(p, doc_len, 1), XML_STATUS_OK);
+
+        assert_eq!(XML_ParserReset(p, std::ptr::null()), 1);
+        let buffer = XML_GetBuffer(p, doc_len);
+        assert!(suite_owns(buffer, doc.len()), "buffer after a reset");
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buffer.cast::<u8>(), doc.len());
+        assert_eq!(XML_ParseBuffer(p, doc_len, 1), XML_STATUS_OK);
+        XML_ParserFree(p);
+    }
+    SUITE_BLOCKS.with_borrow(|b| {
+        assert!(!b.stray_pointer, "a pointer the suite did not allocate came back to it");
+        assert_eq!(b.live, [], "blocks left allocated after XML_ParserFree");
+    });
+}
+
+#[test]
+fn parse_buffer_continues_where_the_last_one_stopped() {
+    let doc = b"<a>1</a>";
+    // SAFETY: `p` is live where it is used and the buffer is written within
+    // the length requested for it.
+    unsafe {
+        let p = XML_ParserCreate(std::ptr::null());
+        assert_eq!(XML_ParseBuffer(p, 0, 0), XML_STATUS_ERROR);
+        assert_eq!(XML_GetErrorCode(p), error(ErrorCode::NoBuffer));
+        let buffer = XML_GetBuffer(p, c_int::try_from(doc.len()).expect("small"));
+        assert_eq!(XML_ParseBuffer(p, 10_000, 0), XML_STATUS_ERROR);
+        assert_eq!(XML_GetErrorCode(p), error(ErrorCode::InvalidArgument));
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buffer.cast::<u8>(), doc.len());
+        assert_eq!(XML_ParseBuffer(p, 3, 0), XML_STATUS_OK);
+        assert_eq!(XML_ParseBuffer(p, 10_000, 0), XML_STATUS_ERROR);
+        assert_eq!(XML_GetErrorCode(p), error(ErrorCode::InvalidArgument));
+        assert_eq!(XML_ParseBuffer(p, 5, 0), XML_STATUS_OK);
+        assert_eq!(XML_ParseBuffer(p, 0, 1), XML_STATUS_OK);
+        assert_eq!(XML_GetErrorCode(p), XML_ERROR_NONE);
+        XML_ParserFree(p);
+    }
+}
+
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn a_panic_inside_an_exported_function_aborts_instead_of_unwinding() {
+    use std::os::unix::process::ExitStatusExt;
+    const CHILD: &str = "EXPAT_CAPI_PANIC_CHILD";
+    const SIGABRT: i32 = 6;
+    if std::env::var_os(CHILD).is_some() {
+        // SAFETY: NULL selects the default encoding.
+        let p = unsafe { XML_ParserCreate(std::ptr::null()) };
+        PANIC_ON_ENTRY.set(true);
+        // SAFETY: `p` is live.
+        let caught =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| unsafe { XML_GetErrorCode(p) }));
+        println!("unwound into the caller: {}", caught.is_err());
+        return;
+    }
+    let child = std::process::Command::new(std::env::current_exe().expect("test executable"))
+        .args([
+            "--exact",
+            "tests::a_panic_inside_an_exported_function_aborts_instead_of_unwinding",
+            "--nocapture",
+        ])
+        .env(CHILD, "1")
+        .output()
+        .expect("the test executable runs");
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    let stderr = String::from_utf8_lossy(&child.stderr);
+    assert_eq!(
+        child.status.signal(),
+        Some(SIGABRT),
+        "the panic must abort the process\nstdout: {stdout}\nstderr: {stderr}"
+    );
+    assert!(stderr.contains("injected panic inside an exported function"), "{stderr}");
+    assert!(stderr.contains("panic in a function that cannot unwind"), "{stderr}");
+    assert!(!stdout.contains("unwound into the caller"), "{stdout}");
+}
