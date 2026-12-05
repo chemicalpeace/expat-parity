@@ -13,6 +13,9 @@ All notable changes are documented here. The format follows
 
 ### Changed
 - README: a section on the C interface and the drop-in library.
+- `XML_ExternalEntityParserCreate` outside a handler: a parser can have
+  several such external entity parsers; each takes the parent's state at
+  its first use and holds it until freed (D-071).
 
 ## [0.1.0-beta.2] - 2026-11-16
 

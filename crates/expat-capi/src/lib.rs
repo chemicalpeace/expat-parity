@@ -71,10 +71,12 @@
 //!   keeps its bindings, as libexpat does, but not its other buffers and
 //!   tables, so later calls can differ from libexpat's.
 //! - An external entity parser created outside the external entity
-//!   reference handler (libexpat allows this at any time) keeps its parent
-//!   busy until it is freed: meanwhile the parent refuses parsing, reset
-//!   and release as from inside a handler, and a second such parser
-//!   cannot be created. Inside the handler, one external entity parser can
+//!   reference handler (libexpat allows this at any time) takes its
+//!   parent's state at its first use, not at creation (D-071), and from
+//!   then on keeps its parent busy until it is freed: meanwhile the parent
+//!   refuses parsing, reset and release as from inside a handler, and
+//!   its other such parsers cannot be used. A parent freed first closes
+//!   those not used yet. Inside the handler, one external entity parser can
 //!   be open at a time, and it lives at most until that handler returns:
 //!   one still open then is closed, and its parsing calls fail with
 //!   `XML_ERROR_FINISHED` until `XML_ParserFree`.
@@ -488,8 +490,13 @@ pub struct XML_ParserStruct {
     /// would receive it (each piece's end in the text), for
     /// `XML_DefaultCurrent`. Kept only while a default handler is set.
     current: RefCell<(Vec<u8>, Vec<usize>)>,
-    /// Stops the parser from inside a handler (`XML_StopParser`).
-    stopper: Stopper,
+    /// Stops the parser from inside a handler (`XML_StopParser`). A
+    /// pending external entity parser takes the one of its Rust parser
+    /// when it gets it.
+    stopper: RefCell<Stopper>,
+    /// The external entity parsers created from this one outside a handler
+    /// and not used yet (`Core::Pending`): freeing this parser closes them.
+    pending: RefCell<Vec<XML_Parser>>,
     inner: UnsafeCell<Inner>,
 }
 
@@ -569,15 +576,52 @@ enum Core {
     Child(ExternalParser<'static>),
     /// An external entity parser whose creating handler call has
     /// returned: every parsing call fails (`XML_ERROR_FINISHED`).
-    Closed(Parser),
+    Closed,
+    /// An external entity parser created outside a handler and not used
+    /// yet, with the context and encoding it was created with: it takes
+    /// its parent's state at its first use (`materialize`), so that a
+    /// parser can have several, as in libexpat.
+    Pending(Option<CString>, Option<CString>),
 }
 
 impl Core {
-    fn get(&mut self) -> &mut Parser {
+    /// The Rust parser, which a closed or pending parser does not have.
+    fn get(&mut self) -> Option<&mut Parser> {
         match self {
-            Core::Own(p) | Core::Closed(p) => p,
-            Core::Child(c) => c,
+            Core::Own(p) => Some(p),
+            Core::Child(c) => Some(c),
+            Core::Closed | Core::Pending(..) => None,
         }
+    }
+}
+
+/// What a new handle takes from the Rust parser it starts with.
+struct Settings {
+    base: Option<CString>,
+    bl_maximum: f32,
+    bl_threshold: u64,
+    at_maximum: f32,
+    at_threshold: u64,
+    reparse_deferral: bool,
+    stopper: Stopper,
+}
+
+impl Settings {
+    /// `None` when the system allocator cannot copy the base (D-065).
+    fn of(parser: &Parser) -> Option<Self> {
+        let base = match parser.base() {
+            Some(b) => Some(try_c_string(b)?),
+            None => None,
+        };
+        Some(Settings {
+            base,
+            bl_maximum: parser.billion_laughs_maximum_amplification(),
+            bl_threshold: parser.billion_laughs_activation_threshold(),
+            at_maximum: parser.alloc_tracker_maximum_amplification(),
+            at_threshold: parser.alloc_tracker_activation_threshold(),
+            reparse_deferral: parser.reparse_deferral_enabled(),
+            stopper: parser.stopper(),
+        })
     }
 }
 
@@ -597,17 +641,21 @@ impl XML_ParserStruct {
     fn own(mut parser: Parser) -> Option<Self> {
         #[cfg(feature = "testing")]
         parser.set_reparse_deferral_enabled(testing::reparse_deferral_default());
-        Self::with_core(Core::Own(parser))
+        let settings = Settings::of(&parser)?;
+        Some(Self::with_core(Core::Own(parser), settings))
     }
 
-    /// `None` when the system allocator cannot copy the base (D-065).
-    fn with_core(mut core: Core) -> Option<Self> {
-        let parser = core.get();
-        let base = match parser.base() {
-            Some(b) => Some(try_c_string(b)?),
-            None => None,
-        };
-        Some(XML_ParserStruct {
+    fn with_core(core: Core, settings: Settings) -> Self {
+        let Settings {
+            base,
+            bl_maximum,
+            bl_threshold,
+            at_maximum,
+            at_threshold,
+            reparse_deferral,
+            stopper,
+        } = settings;
+        XML_ParserStruct {
             user_data: Cell::new(std::ptr::null_mut()),
             handler_arg: Cell::new(std::ptr::null_mut()),
             busy: Cell::new(false),
@@ -648,21 +696,22 @@ impl XML_ParserStruct {
             input_buffer: RefCell::new(InputBuffer::new(Mem::default())),
             pending_base: RefCell::new(None),
             salt_set: Cell::new(false),
-            bl_maximum: Cell::new(parser.billion_laughs_maximum_amplification()),
-            bl_threshold: Cell::new(parser.billion_laughs_activation_threshold()),
-            at_maximum: Cell::new(parser.alloc_tracker_maximum_amplification()),
-            at_threshold: Cell::new(parser.alloc_tracker_activation_threshold()),
-            reparse_deferral: Cell::new(parser.reparse_deferral_enabled()),
+            bl_maximum: Cell::new(bl_maximum),
+            bl_threshold: Cell::new(bl_threshold),
+            at_maximum: Cell::new(at_maximum),
+            at_threshold: Cell::new(at_threshold),
+            reparse_deferral: Cell::new(reparse_deferral),
             base: RefCell::new(base),
             default_expand: Cell::new(true),
             current: RefCell::new((Vec::new(), Vec::new())),
-            stopper: parser.stopper(),
+            stopper: RefCell::new(stopper),
+            pending: RefCell::new(Vec::new()),
             inner: UnsafeCell::new(Inner {
                 parser: core,
                 text: Vec::new(),
                 atts: Vec::new(),
             }),
-        })
+        }
     }
 
     /// The events whose handler is set (non-`NULL`), and the position of
@@ -715,7 +764,7 @@ impl XML_ParserStruct {
     /// Runs `f` on the Rust parser, or returns `None` while a handler is
     /// running (`XML_Parse` holds the parser then).
     fn with_parser<T>(&self, f: impl FnOnce(&mut Parser) -> T) -> Option<T> {
-        if self.busy.get() {
+        if self.busy.get() || !self.materialize() {
             return None;
         }
         // SAFETY: `inner` is only borrowed by `XML_Parse`, which sets `busy`
@@ -723,9 +772,65 @@ impl XML_ParserStruct {
         // anything else can run on this thread; the handle is not shared
         // between threads (libexpat parsers are not thread-safe either).
         let inner = unsafe { &mut *self.inner.get() };
-        match &mut inner.parser {
-            Core::Closed(_) => None,
-            core => Some(f(core.get())),
+        inner.parser.get().map(f)
+    }
+
+    /// Gives a `Core::Pending` external entity parser its parent's state,
+    /// which libexpat's `XML_ExternalEntityParserCreate` takes at once;
+    /// from then on the parent stays busy until this parser is freed.
+    /// `false` while the parent cannot lend its state: it is parsing, or
+    /// another of its external entity parsers holds it. Call only while
+    /// `busy` is false.
+    fn materialize(&self) -> bool {
+        // SAFETY: as in `with_parser`: `busy` is false, so no parsing call
+        // is running on this handle and nothing else borrows `inner`.
+        let inner = unsafe { &mut *self.inner.get() };
+        let Core::Pending(context, encoding) = &inner.parser else {
+            return true;
+        };
+        // SAFETY: the `parent` of a pending parser is live: freeing the
+        // parent closes its pending parsers and clears their `parent`.
+        let Some(parent) = (unsafe { state(self.parent.get()) }) else {
+            return false;
+        };
+        let child = parent
+            .with_parser(|p| {
+                // SAFETY: as for a child created outside a handler in
+                // `XML_ExternalEntityParserCreate`: `busy` is set on the
+                // parent below before anything else can run, and cleared
+                // by `XML_ParserFree` of this parser after dropping it.
+                p.external_parser(
+                    context.as_deref().map(CStr::to_bytes),
+                    encoding.as_deref().map(CStr::to_bytes),
+                )
+                .map(|c| unsafe {
+                    std::mem::transmute::<ExternalParser<'_>, ExternalParser<'static>>(c)
+                })
+            })
+            .flatten();
+        let Some(mut child) = child else {
+            return false;
+        };
+        parent.busy.set(true);
+        let me: XML_Parser = std::ptr::from_ref(self).cast_mut();
+        parent.pending.borrow_mut().retain(|&c| c != me);
+        child.set_reparse_deferral_enabled(self.reparse_deferral.get());
+        *self.stopper.borrow_mut() = child.stopper();
+        inner.parser = Core::Child(child);
+        self.lent.set(true);
+        true
+    }
+
+    /// Makes a pending external entity parser of a parser being freed
+    /// fail its parsing calls (`XML_ERROR_FINISHED`), as one closed when
+    /// its handler returns does.
+    fn orphan(&self) {
+        self.parent.set(std::ptr::null_mut());
+        // SAFETY: a pending parser is never busy (it becomes `Core::Child`
+        // before any parsing call), so nothing else borrows `inner`.
+        let inner = unsafe { &mut *self.inner.get() };
+        if matches!(inner.parser, Core::Pending(..)) {
+            inner.parser = Core::Closed;
         }
     }
 
@@ -763,7 +868,7 @@ impl XML_ParserStruct {
         // handle, so nothing else borrows `inner`.
         let inner = unsafe { &mut *self.inner.get() };
         if matches!(inner.parser, Core::Child(_)) {
-            inner.parser = Core::Closed(Parser::new([0; 16]));
+            inner.parser = Core::Closed;
         }
     }
 
@@ -775,7 +880,7 @@ impl XML_ParserStruct {
         }
         // SAFETY: as in `with_parser`.
         let inner = unsafe { &*self.inner.get() };
-        matches!(inner.parser, Core::Closed(_))
+        matches!(inner.parser, Core::Closed)
     }
 
     /// `m_parentParser != NULL`: an external entity parser, open or closed.
@@ -786,7 +891,7 @@ impl XML_ParserStruct {
     /// `parserBusy`: a parse has started and has not finished.
     fn parser_busy(&self) -> bool {
         matches!(
-            self.stopper.parsing_status(),
+            self.stopper.borrow().parsing_status(),
             ParsingStatus::Parsing | ParsingStatus::Suspended
         )
     }
@@ -806,6 +911,7 @@ impl XML_ParserStruct {
         {
             let _ = self
                 .stopper
+                .borrow()
                 .set_billion_laughs_maximum_amplification(factor);
         }
         XML_PROP_ERROR_NONE
@@ -821,7 +927,7 @@ impl XML_ParserStruct {
             .with_parser(|p| p.set_billion_laughs_activation_threshold(bytes))
             .is_none()
         {
-            self.stopper.set_billion_laughs_activation_threshold(bytes);
+            self.stopper.borrow().set_billion_laughs_activation_threshold(bytes);
         }
         XML_PROP_ERROR_NONE
     }
@@ -839,7 +945,7 @@ impl XML_ParserStruct {
             .with_parser(|p| p.set_alloc_tracker_maximum_amplification(factor))
             .is_none()
         {
-            let _ = self.stopper.set_alloc_tracker_maximum_amplification(factor);
+            let _ = self.stopper.borrow().set_alloc_tracker_maximum_amplification(factor);
         }
         XML_PROP_ERROR_NONE
     }
@@ -854,7 +960,7 @@ impl XML_ParserStruct {
             .with_parser(|p| p.set_alloc_tracker_activation_threshold(bytes))
             .is_none()
         {
-            self.stopper.set_alloc_tracker_activation_threshold(bytes);
+            self.stopper.borrow().set_alloc_tracker_activation_threshold(bytes);
         }
         XML_PROP_ERROR_NONE
     }
@@ -871,7 +977,7 @@ impl XML_ParserStruct {
             .with_parser(|p| p.set_reparse_deferral_enabled(on))
             .is_none()
         {
-            self.stopper.set_reparse_deferral_enabled(on);
+            self.stopper.borrow().set_reparse_deferral_enabled(on);
         }
         XML_PROP_ERROR_NONE
     }
@@ -1338,7 +1444,7 @@ impl Handler for Dispatch<'_> {
         if root.is_null() {
             // libexpat ends the parse with `XML_ERROR_NO_MEMORY`; the
             // nearest this interface can do is to abort it.
-            let _ = self.state.stopper.stop(false);
+            let _ = self.state.stopper.borrow().stop(false);
             return;
         }
         let arg = self.state.handler_arg.get();
@@ -1541,10 +1647,18 @@ pub unsafe extern "C" fn XML_ParserFree(parser: XML_Parser) {
         Some(s) if !s.busy.get() => {
             // SAFETY: `parent` is NULL or the live parser whose external
             // entity reference handler is running.
-            if let Some(p) = unsafe { state(s.parent.get()) }
-                && p.open_child.get() == parser
-            {
-                p.open_child.set(std::ptr::null_mut());
+            if let Some(p) = unsafe { state(s.parent.get()) } {
+                if p.open_child.get() == parser {
+                    p.open_child.set(std::ptr::null_mut());
+                }
+                p.pending.borrow_mut().retain(|&c| c != parser);
+            }
+            for c in s.pending.take() {
+                // SAFETY: a parser's `pending` list holds only live handles:
+                // freeing one removes it from the list.
+                if let Some(c) = unsafe { state(c) } {
+                    c.orphan();
+                }
             }
         }
         _ => return,
@@ -1740,14 +1854,17 @@ pub unsafe extern "C" fn XML_SetExternalEntityRefHandlerArg(parser: XML_Parser, 
 /// handler received it (`NULL` for a parameter entity or the external
 /// subset) and the encoding `encoding` names (`NULL` for the entity's
 /// own). It starts with the handlers, user data and settings `parser`
-/// has. `NULL` where libexpat returns `NULL`, and also while another
-/// external entity parser of `parser` created in the same handler call,
-/// or outside a handler, is still open. Inside the handler, the new
-/// parser lives at most until that handler call returns: one the handler
-/// did not free is closed then, and its parsing calls fail with
-/// `XML_ERROR_FINISHED` until it is freed. Outside a handler, `parser`
-/// stays busy (as from inside a handler) until the new parser is freed
-/// with `XML_ParserFree` (D-060).
+/// has. `NULL` where libexpat returns `NULL`, and also inside the handler
+/// while another external entity parser of `parser` created in the same
+/// handler call is still open. Inside the handler, the new parser lives at
+/// most until that handler call returns: one the handler did not free is
+/// closed then, and its parsing calls fail with `XML_ERROR_FINISHED`
+/// until it is freed. Outside a handler, the new parser takes `parser`'s
+/// state at its first parsing call or setting that reaches it, and
+/// `parser` stays busy (as from inside a handler) from then until the new
+/// parser is freed with `XML_ParserFree` (D-060, D-071); a parsing call
+/// fails while `parser` is busy. Freeing `parser` first makes the
+/// parsing calls of one not used yet fail with `XML_ERROR_FINISHED`.
 ///
 /// # Safety
 ///
@@ -1769,51 +1886,53 @@ pub unsafe extern "C" fn XML_ExternalEntityParserCreate(
     }
     // SAFETY: forwarded from this function's contract.
     let (context, encoding) = unsafe { (c_bytes(context), c_bytes(encoding)) };
-    let lent = entities.is_null();
-    let child = if lent {
-        // Outside the external entity reference handler: the child borrows
-        // the parser until it is freed, and the parser refuses parsing,
-        // reset and release meanwhile, as from inside a handler.
-        s.with_parser(|p| {
-            // SAFETY: the child borrows `parser`'s Rust parser; `busy` is
-            // set below before anything else can run, so `with_parser` and
-            // the parsing functions (the only other ways to reach it)
-            // leave it alone until `XML_ParserFree` of the child clears
-            // `busy` after dropping it.
-            p.external_parser(context, encoding).map(|c| unsafe {
-                std::mem::transmute::<ExternalParser<'_>, ExternalParser<'static>>(c)
+    let pending = entities.is_null();
+    let made = if pending {
+        // Outside the external entity reference handler: the child takes
+        // the parser's state at its first use (`materialize`). Creating one
+        // now and dropping it checks that it can be made.
+        let settings = s
+            .with_parser(|p| {
+                p.external_parser(context, encoding)
+                    .map(|c| Settings::of(&c))
             })
-        })
-        .flatten()
+            .flatten()
+            .flatten();
+        let copy = |b: Option<&[u8]>| match b {
+            None => Some(None),
+            Some(b) => try_c_string(b).map(Some),
+        };
+        let (Some(settings), Some(context), Some(encoding)) =
+            (settings, copy(context), copy(encoding))
+        else {
+            return std::ptr::null_mut();
+        };
+        if s.pending.borrow_mut().try_reserve(1).is_err() {
+            return std::ptr::null_mut();
+        }
+        Some((Core::Pending(context, encoding), settings))
     } else {
         // SAFETY: `entities` is set only while the external entity
         // reference handler of `parser` runs (`Dispatch::external_entity_ref`),
         // and points to the `ExternalEntities` that call received; no other
         // reference to it is used meanwhile.
         let entities = unsafe { &mut *entities };
-        entities.create(context, encoding).map(|c| {
+        entities.create(context, encoding).and_then(|c| {
+            let settings = Settings::of(&c)?;
             // SAFETY: the child borrows `parser`'s Rust parser, which stays
             // borrowed by the running parse (and unused) until the handler
             // call returns. The child is dropped before then: by
             // `XML_ParserFree`, or by `close` when the handler returns
             // (`open_child` holds it until one of the two happens), so the
             // borrow never outlives the call.
-            unsafe { std::mem::transmute::<ExternalParser<'_>, ExternalParser<'static>>(c) }
+            let c = unsafe { std::mem::transmute::<ExternalParser<'_>, ExternalParser<'static>>(c) };
+            Some((Core::Child(c), settings))
         })
     };
-    let Some(child) = child else {
+    let Some((core, settings)) = made else {
         return std::ptr::null_mut();
     };
-    if lent {
-        s.busy.set(true);
-    }
-    let Some(c) = XML_ParserStruct::with_core(Core::Child(child)) else {
-        if lent {
-            s.busy.set(false);
-        }
-        return std::ptr::null_mut();
-    };
-    c.lent.set(lent);
+    let c = XML_ParserStruct::with_core(core, settings);
     // `XML_ExternalEntityParserCreate` copies the handlers, the user data
     // and the handler argument.
     c.user_data.set(s.user_data.get());
@@ -1859,9 +1978,6 @@ pub unsafe extern "C" fn XML_ExternalEntityParserCreate(
     c.parent.set(parser);
     let child = into_handle(c);
     if child.is_null() {
-        if lent {
-            s.busy.set(false);
-        }
         return std::ptr::null_mut();
     }
     if s.handler_arg.get() != s.user_data.get() {
@@ -1870,7 +1986,9 @@ pub unsafe extern "C" fn XML_ExternalEntityParserCreate(
             c.handler_arg.set(child.cast());
         }
     }
-    if !lent {
+    if pending {
+        s.pending.borrow_mut().push(child);
+    } else {
         s.open_child.set(child);
     }
     child
@@ -2082,7 +2200,7 @@ pub unsafe extern "C" fn XML_DefaultCurrent(parser: XML_Parser) {
     };
     // A copy, so that the handler may call this function again.
     let (text, ends) = s.current.borrow().clone();
-    s.stopper.mark_default_current();
+    s.stopper.borrow().mark_default_current();
     let mut from = 0;
     for end in ends {
         pieces(
@@ -2199,6 +2317,9 @@ fn run(
         state.error_code.set(error(ErrorCode::Finished));
         return XML_STATUS_ERROR;
     }
+    if !state.materialize() {
+        return XML_STATUS_ERROR;
+    }
     let events = state.events();
     state.busy.set(true);
     // SAFETY: the callers checked that `busy` was false, so nothing else
@@ -2208,7 +2329,10 @@ fn run(
     // fields.
     let inner = unsafe { &mut *state.inner.get() };
     let Inner { parser, text, atts } = inner;
-    let parser = parser.get();
+    let Some(parser) = parser.get() else {
+        state.busy.set(false);
+        return XML_STATUS_ERROR;
+    };
     let mut dispatch = Dispatch { state, text, atts };
     #[cfg(feature = "testing")]
     let scanned = parser.bytes_scanned();
@@ -2241,7 +2365,7 @@ pub unsafe extern "C" fn XML_StopParser(parser: XML_Parser, resumable: XML_Bool)
     let Some(state) = (unsafe { state(parser) }) else {
         return XML_STATUS_ERROR;
     };
-    match state.stopper.stop(resumable != 0) {
+    match state.stopper.borrow().stop(resumable != 0) {
         Ok(()) => XML_STATUS_OK,
         Err(code) => {
             state.error_code.set(error(code));
@@ -2342,7 +2466,7 @@ pub unsafe extern "C" fn XML_ParseBuffer(
         state.error_code.set(error(ErrorCode::InvalidArgument));
         return XML_STATUS_ERROR;
     };
-    match state.stopper.parsing_status() {
+    match state.stopper.borrow().parsing_status() {
         ParsingStatus::Suspended => {
             state.error_code.set(error(ErrorCode::Suspended));
             return XML_STATUS_ERROR;
@@ -3123,7 +3247,7 @@ pub unsafe extern "C" fn XML_GetParsingStatus(parser: XML_Parser, status: *mut X
     if status.is_null() {
         return;
     }
-    let parsing = match s.stopper.parsing_status() {
+    let parsing = match s.stopper.borrow().parsing_status() {
         ParsingStatus::Initialized => 0,
         ParsingStatus::Parsing => 1,
         ParsingStatus::Finished => 2,
@@ -3133,7 +3257,7 @@ pub unsafe extern "C" fn XML_GetParsingStatus(parser: XML_Parser, status: *mut X
     unsafe {
         status.write(XML_ParsingStatus {
             parsing,
-            finalBuffer: XML_Bool::from(s.stopper.is_final_buffer()),
+            finalBuffer: XML_Bool::from(s.stopper.borrow().is_final_buffer()),
         });
     }
 }

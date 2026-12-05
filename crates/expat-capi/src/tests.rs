@@ -418,6 +418,46 @@ unsafe extern "C" fn on_external(
 }
 
 #[test]
+fn several_external_entity_parsers_outside_a_handler() {
+    // SAFETY: plain creation; every handle is freed once below.
+    unsafe {
+        let p = XML_ParserCreate(std::ptr::null());
+        assert_eq!(parse(p, b"<!DOCTYPE a [<!ENTITY e 'v'>]><a>", false), XML_STATUS_OK);
+        let one = XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null());
+        let two = XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null());
+        assert!(!one.is_null() && !two.is_null());
+        // Neither has taken `p` yet, so `p` still parses.
+        assert_eq!(parse(p, b"&e;", false), XML_STATUS_OK);
+        assert_eq!(parse(one, b"<!ELEMENT x ANY>", false), XML_STATUS_OK);
+        // `one` holds `p` until it is freed.
+        assert_eq!(parse(two, b"<!ELEMENT y ANY>", true), XML_STATUS_ERROR);
+        assert_eq!(parse(p, b"</a>", true), XML_STATUS_ERROR);
+        assert_eq!(parse(one, b"<!ENTITY f 'w'>", true), XML_STATUS_OK);
+        XML_ParserFree(one);
+        assert_eq!(parse(two, b"<!ELEMENT y ANY>", true), XML_STATUS_OK);
+        XML_ParserFree(two);
+        assert_eq!(parse(p, b"</a>", true), XML_STATUS_OK);
+        XML_ParserFree(p);
+    }
+}
+
+#[test]
+fn freeing_the_parent_closes_its_unused_external_entity_parsers() {
+    // SAFETY: plain creation; every handle is freed once below.
+    unsafe {
+        let p = XML_ParserCreate(std::ptr::null());
+        let one = XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null());
+        let two = XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null());
+        assert!(!one.is_null() && !two.is_null());
+        XML_ParserFree(one);
+        XML_ParserFree(p);
+        assert_eq!(parse(two, b"<!ELEMENT y ANY>", true), XML_STATUS_ERROR);
+        assert_eq!(XML_GetErrorCode(two), error(ErrorCode::Finished));
+        XML_ParserFree(two);
+    }
+}
+
+#[test]
 fn external_entities_through_the_c_functions() {
     for keep in [false, true] {
         let mut log = Log {
@@ -432,16 +472,10 @@ fn external_entities_through_the_c_functions() {
             XML_SetElementHandler(p, Some(on_start), Some(on_end));
             XML_SetExternalEntityRefHandler(p, Some(on_external));
         }
-        // Outside the handler an external entity parser is created, as in
-        // libexpat, and keeps `p` busy until it is freed.
         // SAFETY: `p` is live.
         let outside =
             unsafe { XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null()) };
         assert!(!outside.is_null());
-        // SAFETY: `p` is live; a second one while the first is open is refused.
-        let second =
-            unsafe { XML_ExternalEntityParserCreate(p, std::ptr::null(), std::ptr::null()) };
-        assert!(second.is_null());
         // SAFETY: `outside` is live and not running.
         unsafe { XML_ParserFree(outside) };
         let doc = b"<!DOCTYPE a [<!ENTITY e SYSTEM 'e.xml'>]><a>&e;</a>";

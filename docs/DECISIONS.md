@@ -2210,3 +2210,32 @@ recorded in DIVERGENCES.md.
   `a_panic_inside_an_exported_function_aborts_instead_of_unwinding` panics
   inside an exported function in a child process and requires `SIGABRT`
   with the non-unwinding panic message, so a panic never unwinds into C.
+
+## D-071 Several external entity parsers outside a handler (2026-12-05)
+
+- **Decision.** An external entity parser created outside the external
+  entity reference handler no longer borrows its parent at creation.
+  `XML_ExternalEntityParserCreate` creates the Rust child once to check
+  that it can be made and to copy its settings, drops it, and keeps the
+  context and encoding (`Core::Pending`). The first call that needs the
+  Rust parser (a parsing call or a setting that reaches it) creates the
+  child again from the parent's state then, and from then on keeps the
+  parent busy until the child is freed, as D-060 did from creation. The
+  parent lists its pending children; freeing the parent first closes
+  them (`XML_ERROR_FINISHED`), and freeing a child removes it.
+- **Why.** CPython 3.15.1's
+  `test_pyexpat.ParentParserLifetimeTest.test_parent_parser_outlives_its_subparsers__multiple`
+  creates two external entity parsers outside a handler; the second
+  returned `NULL` (`MemoryError`), which libexpat allows. The fleet's
+  CPython links this library (python-build FND10), so the test must pass.
+- **Difference from libexpat.** libexpat copies the parent's DTD and
+  namespace context at creation; a pending child sees what the parent
+  declared between its creation and its first use. While one child holds
+  the parent, the parent and its other children refuse parsing calls
+  (`XML_STATUS_ERROR`), as the parent did under D-060.
+- **Check.** `several_external_entity_parsers_outside_a_handler` parses
+  the parent between creation and use, uses two children in turn and
+  shows the refusal while the first holds the parent;
+  `freeing_the_parent_closes_its_unused_external_entity_parsers` frees
+  the parent first. `system_oom` covers creation at every allocation
+  failure point.
