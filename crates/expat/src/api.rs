@@ -351,11 +351,12 @@ impl Parser {
         }
     }
 
-    /// The next `len` bytes of free space in the input buffer, where
-    /// [`Parser::parse_buffer`] reads next, without reserving more as
-    /// [`Parser::buffer`] does, so the parser keeps the length of the last
-    /// `buffer` request. `None` when there is no input buffer or fewer than
-    /// `len` bytes are free.
+    /// The next `len` free bytes of the input buffer, without reserving more.
+    ///
+    /// [`Parser::parse_buffer`] reads from this space next. Unlike
+    /// [`Parser::buffer`], this keeps the length of the last `buffer`
+    /// request, which decides when the parser defers reparsing. `None` when
+    /// there is no input buffer or fewer than `len` bytes are free.
     pub fn reserved_buffer(&mut self, len: usize) -> Option<&mut [u8]> {
         self.inner.buffer_space(c_len(len))
     }

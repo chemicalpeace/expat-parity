@@ -2362,18 +2362,14 @@ pub unsafe extern "C" fn XML_ParseBuffer(
         let copied = state.with_parser(|parser| {
             parser.reserved_buffer(n).map(|space| {
                 if filled > 0 {
+                    let source = buffer.ptr.cast::<u8>().wrapping_add(start);
                     // SAFETY: the caller initialized the bytes it parses
                     // within the `buffer.len <= buffer.capacity` bytes the
-                    // last successful `XML_GetBuffer` returned, and
-                    // `start + filled <= buffer.len`; `space` holds
+                    // last successful `XML_GetBuffer` returned, so the
+                    // `filled` bytes at `source`, which end at or before
+                    // `buffer.len`, are readable; `space` holds
                     // `n >= filled` bytes of the parser's own buffer.
-                    unsafe {
-                        std::ptr::copy_nonoverlapping(
-                            buffer.ptr.cast::<u8>().add(start),
-                            space.as_mut_ptr(),
-                            filled,
-                        );
-                    }
+                    unsafe { std::ptr::copy_nonoverlapping(source, space.as_mut_ptr(), filled) };
                 }
             })
         });
