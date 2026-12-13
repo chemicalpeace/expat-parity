@@ -17,6 +17,9 @@
 //! - seed `0xfe8d9b29cbd0ff22`, document `<?xml no\xC3\xA9 ?><a/>`
 //!   (`\xC3` lead of 3, `\xA9` lead of 4): port 9, C 11.
 //!
+//! libexpat 2.11.0 (libexpat#1492, CVE-2026-124317) stops `unknown_toUtf8`
+//! at a sequence that extends past `end`; C and the port now give 7 and 9.
+//!
 //! `bad` is `processXmlDecl`'s `&m_eventPtr`, so it is the error's byte
 //! index (`XML_GetCurrentByteIndex` for a document parsed from offset 0);
 //! `check_xml_decl` also compares the line and column `XmlUpdatePosition`
@@ -37,8 +40,8 @@ use expat_oracle::tok::{self as c, CONVERTER_TABLE_LEN, Scanner};
 /// The two inputs of the random test, verbatim, with the end of the
 /// declaration token and C's `bad` for them.
 const SEEDS: [(u64, &[u8], usize, usize); 2] = [
-    (0x52f4_3d23_1237_66f6, b"<?xml \xC3\xA9?><a/>", 10, 8),
-    (0xfe8d_9b29_cbd0_ff22, b"<?xml no\xC3\xA9 ?><a/>", 13, 11),
+    (0x52f4_3d23_1237_66f6, b"<?xml \xC3\xA9?><a/>", 10, 7),
+    (0xfe8d_9b29_cbd0_ff22, b"<?xml no\xC3\xA9 ?><a/>", 13, 9),
 ];
 
 #[test]
@@ -259,29 +262,21 @@ fn same_declarations_whole_parse_match_c() {
     assert!(mismatches.is_empty(), "{mismatches:#?}");
 }
 
-/// Q-5: where C would read past the end of the buffer the port does not
-/// read and `toAscii` gives `-1`. Not comparable with C (it reads outside
-/// the buffer; the C wrapper pads with `>`), so the port is pinned. In the
-/// map of the first seed `\xA9` is a lead byte of 4 and the converter
-/// gives a negative value for `\xA9 ? > <`: no output, so C goes on with
-/// the byte after that sequence, two bytes past the declaration token.
+/// Q-5, fixed in libexpat 2.11.0 (libexpat#1492, CVE-2026-124317): a
+/// sequence that extends past the end of the declaration is not read, by C
+/// and by the port alike, and `toAscii` gives `-1` whatever follows the
+/// declaration. In the map of the first seed `\xA9` is a lead byte of 4.
 #[test]
 fn q5_sequence_past_the_buffer_is_not_read() {
     let p = unknown_from_seed(SEEDS[0].0).expect("valid map");
     let decl = b"<?xml \xC3\xA9?>";
-    for (tail, ascii, bad) in [
-        // The sequence itself is not complete in the buffer.
-        (&b""[..], -1, 7),
-        // Complete, but its conversion is empty and the next byte is past
-        // the buffer.
-        (b"<", -1, 7),
-        // Like C: the next character is converted (`a`).
-        (b"<a", i32::from(b'a'), 8),
-        (b"<a/>", i32::from(b'a'), 8),
-    ] {
+    for tail in [&b""[..], b"<", b"<a", b"<a/>"] {
         let buf = [&decl[..], tail].concat();
-        assert_eq!(rs::to_ascii(p.rs(), &buf, 7, 8), ascii, "tail {tail:?}");
+        assert_eq!(rs::to_ascii(p.rs(), &buf, 7, 8), -1, "tail {tail:?}");
         let r = rs::parse_xml_decl(false, p.rs(), false, &buf, 0, decl.len());
-        assert_eq!((r.ok, r.bad), (false, Some(bad)), "tail {tail:?}");
+        assert_eq!((r.ok, r.bad), (false, Some(7)), "tail {tail:?}");
+        let cd = c::parse_xml_decl(false, false, p.c(), &buf, 0, decl.len());
+        assert_eq!((cd.ok, cd.bad), (false, Some(7)), "C, tail {tail:?}");
+        check_xml_decl(&p, false, false, &buf, 0, decl.len());
     }
 }

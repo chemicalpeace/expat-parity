@@ -340,19 +340,30 @@ pub(super) fn utf16_to_utf8(order: Order, from: &[u8], to: &mut [u8]) -> Convert
     converted(ConvertResult::Completed, f, out.n)
 }
 
-/// `DEFINE_UTF16_TO_UTF16`.
+/// `DEFINE_UTF16_TO_UTF16` as of libexpat 2.11.0 (libexpat#1519,
+/// CVE-2026-134703): the input is first cut to what fits in the output
+/// (reporting `OutputExhausted` when it had to be cut, even by a single odd
+/// byte) or else to an even length; then a high surrogate among the last
+/// two bytes to copy is left for the next call, so a pair is never split.
 pub(super) fn utf16_to_utf16(order: Order, from: &[u8], to: &mut [u16]) -> Converted {
     let mut result = ConvertResult::Completed;
-    // shrink to even
-    let mut lim = from.len() & !1;
-    // Avoid copying the first half (2 bytes) of a surrogate pair.
-    if lim / 2 > to.len()
+    let max_bytes = to.len().saturating_mul(2);
+    let mut lim = if from.len() > max_bytes {
+        result = ConvertResult::OutputExhausted;
+        max_bytes
+    } else {
+        from.len() & !1
+    };
+    // Are the last two bytes about to be copied a high surrogate?
+    if lim >= 2
         && order
             .unit(from, lim - 2)
             .is_some_and(|(_, hi)| hi & 0xFC == 0xD8)
     {
         lim -= 2;
-        result = ConvertResult::InputIncomplete;
+        if result != ConvertResult::OutputExhausted {
+            result = ConvertResult::InputIncomplete;
+        }
     }
     let mut out = Out::new(to);
     let mut f = 0;
@@ -360,9 +371,6 @@ pub(super) fn utf16_to_utf16(order: Order, from: &[u8], to: &mut [u16]) -> Conve
         let (lo, hi) = order.unit(from, f).unwrap_or_default();
         out.push(u16::from_be_bytes([hi, lo]));
         f += 2;
-    }
-    if out.room() == 0 && f < lim {
-        result = ConvertResult::OutputExhausted;
     }
     converted(result, f, out.n)
 }
@@ -375,10 +383,18 @@ mod tests {
     fn utf16_to_utf16_keeps_a_split_surrogate_pair_for_later() {
         // U+10000 as a surrogate pair, with room for only one unit.
         let mut to = [0u16; 1];
+        // Since libexpat 2.11.0 the high surrogate is not copied alone
+        // (CVE-2026-134703): nothing is converted.
         let r = utf16_to_utf16(Order::Big, b"\xd8\x00\xdc\x00", &mut to);
+        assert_eq!(r, converted(ConvertResult::OutputExhausted, 0, 0));
+        let r = utf16_to_utf16(Order::Little, b"\x41\x00\x00\xd8", &mut to);
         assert_eq!(r, converted(ConvertResult::OutputExhausted, 2, 1));
+        let mut to = [0u16; 2];
         let r = utf16_to_utf16(Order::Little, b"\x41\x00\x00\xd8", &mut to);
         assert_eq!(r, converted(ConvertResult::InputIncomplete, 2, 1));
+        // An odd byte that does not fit counts as exhausted output.
+        let r = utf16_to_utf16(Order::Little, b"\x41\x00\x42\x00\x43", &mut to);
+        assert_eq!(r, converted(ConvertResult::OutputExhausted, 4, 2));
     }
 
     #[test]

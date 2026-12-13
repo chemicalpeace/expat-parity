@@ -110,12 +110,12 @@ fn helpers() {
 }
 
 /// Q-5 (docs/DIVERGENCES.md): `toAscii` with an unknown encoding whose map
-/// makes a trailing byte a lead byte. C's `unknown_toUtf8` hands the
-/// converter the whole sequence even past `fromLim` and, when it converts
-/// to nothing, goes on until the output is full, reading past the data
-/// (heap-buffer-overflow under ASan, docs/evidence/q5). The port converts
-/// like C inside the buffer and stops where C would leave it. Port-only and
-/// free of FFI, so it also runs under Miri (CI job `miri`).
+/// makes a trailing byte a lead byte. Before libexpat 2.11.0 C's
+/// `unknown_toUtf8` handed the converter the whole sequence even past
+/// `fromLim` and read past the data (heap-buffer-overflow under ASan,
+/// docs/evidence/q5); since 2.11.0 (CVE-2026-124317) C and the port stop
+/// at a sequence that extends past `fromLim`. Port-only and free of FFI,
+/// so it also runs under Miri (CI job `miri`).
 mod q5 {
     use super::*;
 
@@ -141,15 +141,13 @@ mod q5 {
     #[test]
     fn to_ascii_stops_at_the_end_of_the_buffer() -> Result<(), InvalidMap> {
         let e = enc()?;
+        // The sequence `A9 ? > ..` extends past `fromLim` (one byte after
+        // `A9`): nothing is converted, whatever follows.
         for (tail, ascii, bad) in [
-            // The sequence `A9 ? > ..` is not complete in the buffer.
             (&b""[..], -1, 7),
             (b"<", -1, 7),
-            // C: the next character after the empty conversion (`a`).
-            (b"<a", i32::from(b'a'), 8),
-            (b"<a/>", i32::from(b'a'), 8),
-            // A run of sequences that convert to nothing, up to the end of
-            // the buffer (C continues past it, docs/evidence/q5/asan.txt).
+            (b"<a", -1, 7),
+            (b"<a/>", -1, 7),
             (&[0xBE; 4096][..], -1, 7),
             (&[0xBE; 4095][..], -1, 7),
         ] {
