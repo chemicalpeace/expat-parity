@@ -87,9 +87,11 @@ pub fn decode_buffer_input(data: &[u8]) -> Option<(Vec<BufferOp>, bool, bool, &[
                 BufferOp::Parse { n, is_final }
             } else {
                 // Keep n <= req so no unwritten byte is parsed, or make the
-                // request fail without allocating.
+                // request fail without allocating (-1). A request near
+                // INT_MAX failed before libexpat 2.11.0 and allocates
+                // since, so the largest request is a few megabytes.
                 let req = match b[3] {
-                    255 => i32::MAX - i32::from(b[0] >> 2),
+                    255 => (1 << 22) - i32::from(b[0] >> 2),
                     254 => -1,
                     s => n + i32::from(s) * 12,
                 };

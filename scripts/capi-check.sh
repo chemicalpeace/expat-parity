@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds crates/expat-capi/tests/c/trace.c once against the vendored
-# libexpat 2.10.0 and once against expat-capi, runs both on the upstream
+# libexpat 2.11.0 and once against expat-capi, runs both on the upstream
 # test vectors and on tests/vectors/handwritten-rich.xml, and fails if the
 # outputs differ (module 13, D-047).
 set -euo pipefail

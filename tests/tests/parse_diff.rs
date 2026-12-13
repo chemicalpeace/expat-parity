@@ -173,13 +173,16 @@ fn namespace_triplets_match_c() {
 }
 
 /// Q-1 and Q-2 (docs/DIVERGENCES.md): the position after CR LF / CR at the
-/// end of the document depends on chunking in C; the port replicates it.
+/// end of the document. Q-1 (CR LF) still depends on chunking in C and the
+/// port replicates it. Q-2 (a final CR) did before libexpat 2.11.0, whose
+/// first `XML_Parse` call now leaves the position at the end of the input
+/// whatever the chunking.
 #[test]
 fn q1_q2_epilog_line_breaks_replicate_c() {
     let cases: &[(&[u8], usize, &str)] = &[
         (b"<a/>\r\n", 0, "result ok 0 2 0 6"),
         (b"<a/>\r\n", 1, "result ok 0 3 0 6"),
-        (b"<a/>\r", 0, "result ok 0 1 4 4"),
+        (b"<a/>\r", 0, "result ok 0 2 0 5"),
         (b"<a/>\r", 1, "result ok 0 2 0 5"),
     ];
     for &(doc, chunk, want) in cases {

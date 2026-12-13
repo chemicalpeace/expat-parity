@@ -728,7 +728,7 @@ fn c_behaviour_pins() {
         // without version it is XML_ERROR_XML_DECL (30), version-only is
         // accepted. The first `extend` is the inner child (`ent`).
         (Ctx::Value, "u8-decl8", None, P8, 21, "extend 0 30 1 6 6"),
-        (Ctx::Value, "u8-veronly", None, P8, 0, "extend 1 0 1 0 0"),
+        (Ctx::Value, "u8-veronly", None, P8, 0, "extend 1 0 1 21 21"),
         // Unknown or empty encodingName: the child fails on its first
         // parse call with XML_ERROR_UNKNOWN_ENCODING, before any token
         // (byte index -1); the handler's error stops the parent with

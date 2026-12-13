@@ -1,4 +1,4 @@
-# Tests of libexpat 2.10.0's test suite (tests/runtests) that call libexpat
+# Tests of libexpat 2.11.0's test suite (tests/runtests) that call libexpat
 # internals instead of expat.h; scripts/runtests-check.sh expects exactly
 # these to fail (D-060). One test per line, then the internal it calls.
 test_alloc_tracker_getbuffer_unlimited expat_malloc, expat_realloc, expat_free
