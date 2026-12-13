@@ -5,8 +5,8 @@ This repository contains a Rust port of libexpat and a vendored, unmodified
 copy of the libexpat C sources used as a test oracle.
 
 Upstream:   https://github.com/libexpat/libexpat
-Version:    2.10.0 (tag R_2_10_0)
-Commit:     a70841d9ffa64ddde29ab824ed6305035ebe4c47
+Version:    2.11.0 (tag R_2_11_0)
+Commit:     bbdb35e85b68284cb20ad8876c56e9b80175babb
 License:    MIT (see crates/expat-oracle/vendor/expat/COPYING)
 Authors:    see crates/expat-oracle/vendor/expat/AUTHORS
 
