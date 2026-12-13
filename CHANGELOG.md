@@ -5,6 +5,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.3] - 2026-12-13
+
 ### Security
 - The port follows libexpat 2.11.0 (D-069): CVE-2026-124317 (an unknown
   encoding's converter is not called for a sequence that extends past the

@@ -3,7 +3,7 @@ name = "expat"
 description = "Unofficial memory-safe Rust port of the libexpat XML parser, verified against the C reference"
 # The only crate published to crates.io; the others stay at the workspace
 # version and `publish = false`.
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

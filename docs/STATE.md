@@ -246,4 +246,7 @@ with allocation failures, white-box).
    libexpat 2.10.0 parity, the extended API, `expat-capi` (not
    published), fallible allocation (D-061, D-065, D-067) and the metadata
    change (description marked unofficial, `homepage`, `documentation`).
+   `0.1.0-beta.3` (2026-12-13) follows libexpat 2.11.0 (D-069) and allows
+   several external entity parsers created outside a handler in
+   `expat-capi` (D-070).
 7. Phase 4: long fuzzing runs, coverage, benchmarks against C.
