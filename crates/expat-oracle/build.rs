@@ -50,8 +50,8 @@ fn main() {
         .file("shim/oracle_core.c")
         .define("XML_STATIC", None)
         .warnings(false)
-        // libexpat 2.11.0 builds with -fno-strict-aliasing (libexpat#1495);
-        // the oracle is built the same way. MSVC ignores the flag.
+        // libexpat 2.11.0 builds with -fno-strict-aliasing (libexpat#1495),
+        // and so is the oracle. MSVC ignores the flag.
         .flag_if_supported("-fno-strict-aliasing");
     // Under `cargo fuzz` (which sets `--cfg fuzzing`), instrument the C code
     // too, so libFuzzer is guided by coverage of the oracle and not only of

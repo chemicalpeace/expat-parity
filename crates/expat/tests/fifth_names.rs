@@ -4,6 +4,7 @@
 //! The tests check both settings: names use the Fifth Edition classes, and
 //! nothing else changes.
 
+// reason: these tests exercise the deprecated option on purpose.
 #![allow(deprecated)]
 
 use expat::{ErrorCode, Parser, ParsingStatus};

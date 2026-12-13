@@ -3,7 +3,7 @@
 Status of the port against the points listed by the libexpat maintainer in
 "What a rewrite of libexpat needs" (Sebastian Pipping, 2026-11-10,
 <https://blog.hartwork.org/posts/what-a-libexpat-rewrite-needs/>), and the
-work planned for each. The reference is libexpat 2.10.0. Figures are from
+work planned for each. The reference is libexpat 2.11.0. Figures are from
 the decisions cited; `docs/STATE.md` has the current state and
 `docs/REPORT.md` the evidence.
 
@@ -29,14 +29,16 @@ Status words: **done** (implemented and compared with libexpat),
 ## 1. Drop-in C interface
 
 Done: `crates/expat-capi` exports every function declared in libexpat
-2.10.0's `expat.h` (D-047 to D-057), built as a static and a shared
-library. A C trace program built once against libexpat and once against
+2.11.0's `expat.h` (D-047 to D-057, D-069), built as a static and a
+shared library. A C trace program built once against libexpat and once against
 `expat-capi` gives equal output on the upstream vectors under every
-handler set (`scripts/capi-check.sh`, 152,610 runs at D-057).
+handler set (`scripts/capi-check.sh`, 152,610 runs at D-057 and again
+at D-069).
 
 `scripts/build-dropin.sh` builds it as `libexpat.so.1` with libexpat's
-headers, and libexpat's own test suite passes against that library except
-for 12 tests of libexpat internals (`scripts/runtests-check.sh`, D-060).
+headers, and libexpat 2.11.0's own test suite passes against that library
+except for 13 tests of libexpat internals (`scripts/runtests-check.sh`,
+D-060, D-069).
 `XML_ParserCreate_MM` receives every allocator call libexpat makes.
 
 Remaining:
@@ -105,19 +107,18 @@ off by default (D-055).
 Done: the parser crate has `#![forbid(unsafe_code)]`; unsafe code is
 limited to the C interface and documented per block. CI runs Miri, fuzz
 smoke tests, `cargo deny`, and a check of the vendored C sources. The
-CVEs fixed up to libexpat 2.10.0 are checked against the port
-(`tests/tests/cve_2_10_0.rs`).
+CVEs fixed up to libexpat 2.11.0 are checked against the port
+(`tests/tests/cve_2_10_0.rs`, `tests/tests/cve_2_11_0.rs`).
 
 Remaining: OSS-Fuzz integration; a security policy for coordinated
 disclosure together with libexpat for issues that affect both.
 
 ## 6. XML 1.0 fifth edition
 
-By default the port follows libexpat's name rules (fourth edition); in
-the W3C suite 306 fifth-edition name-character tests are rejected by both
-(D-059). `Parser::set_fifth_edition_names` turns on the fifth-edition
-name rules, outside the parity tests (D-064); with it, all 306 are
-accepted. The default stays as libexpat's. Not in the C interface.
+Done in libexpat 2.11.0, which the port follows (D-069): names use the
+fifth-edition rules, characters outside the Basic Multilingual Plane
+included. Before, the port offered them as an option outside the parity
+tests (`Parser::set_fifth_edition_names`, D-064), now deprecated.
 
 ## 7. DTD and entities
 
@@ -152,23 +153,22 @@ input, the slowest case.
 
 ## 10. Parity over time
 
-Done: the port is pinned to libexpat 2.10.0 and compared with the vendored
+Done: the port is pinned to libexpat 2.11.0 (moved from 2.10.0 by
+D-069, which followed `docs/RELEASING.md`) and compared with the vendored
 copy on every CI run.
 
 Done as well: the procedure for each libexpat release is written down
 (`docs/RELEASING.md`), and a weekly job compares the port with libexpat's
 development branch (`scripts/upstream-check.sh`, D-062).
 
-Remaining: the development branch has changes for 2.11.0 the port does
-not follow yet (`XML_Parse64`, `XML_GetBuffer64`, `XML_ParseBuffer64`,
-and `XML_GetInputContext` after an error); they are ported with that
-release.
+Remaining: changes on the development branch after 2.11.0 are ported
+with the release that contains them.
 
 ## 11. Upstream
 
-Open, not planned at present. Two findings could be reported to libexpat:
-- `m_idAttIndex` is read before it is first set, and stays stale after
-  `XML_ParserReset` (D-056).
+Open, not planned at present. `m_idAttIndex` (D-056) and the unknown
+encoding over-read (Q-5) are fixed in libexpat 2.11.0. One finding could
+be reported to libexpat:
 - Undefined behaviour in the accounting of a name cut off by the end of
   the buffer in the epilog (Q-4, D-029, `docs/DIVERGENCES.md`).
 

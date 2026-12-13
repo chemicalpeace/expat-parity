@@ -108,7 +108,12 @@ pub fn utf8_is_name_start4(b: [u8; 4]) -> bool {
 /// when its code point lies in U+10000..=U+EFFFF. The caller has checked
 /// that `high` is a high and `low` a low surrogate.
 pub fn utf16_pair_is_name_start(high: u16, low: u16) -> bool {
-    let code_point = (i64::from(high) - 0xD800) * 0x400 + (i64::from(low) - 0xDC00) + 0x1_0000;
+    // From two `u16`s the arithmetic stays far inside `i64`, so wrapping
+    // operations give the exact value C computes.
+    let code_point = (i64::from(high).wrapping_sub(0xD800))
+        .wrapping_mul(0x400)
+        .wrapping_add(i64::from(low).wrapping_sub(0xDC00))
+        .wrapping_add(0x1_0000);
     (0x1_0000..=0xE_FFFF).contains(&code_point)
 }
 

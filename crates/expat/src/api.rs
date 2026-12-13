@@ -1136,7 +1136,7 @@ impl ErrorCode {
     }
 
     /// The code whose C value is `value`; `None` for `XML_ERROR_NONE` (0)
-    /// and for values libexpat 2.10.0 does not define.
+    /// and for values libexpat 2.11.0 does not define.
     ///
     /// ```
     /// use expat::ErrorCode;
@@ -1149,7 +1149,7 @@ impl ErrorCode {
     }
 
     /// The libexpat text of the code (`XML_ErrorString`), the same bytes as
-    /// the vendored libexpat 2.10.0 returns for its C value. This is also
+    /// the vendored libexpat 2.11.0 returns for its C value. This is also
     /// what [`Display`](core::fmt::Display) writes.
     ///
     /// ```

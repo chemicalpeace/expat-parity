@@ -1,7 +1,10 @@
-# Divergences from libexpat 2.10.0
+# Divergences from libexpat 2.11.0
 
-The oracle and the port moved from 2.9.0 to 2.10.0 with D-042; no new
-divergence came with it. Entries below written before then refer to 2.9.0.
+The oracle and the port moved from 2.9.0 to 2.10.0 with D-042 and to
+2.11.0 with D-069; no new divergence came with either. 2.11.0 closed Q-5
+(fixed upstream as CVE-2026-124317) and the uninitialised `m_idAttIndex`
+noted in D-056, and Q-2 no longer depends on chunking. Entries written
+before then refer to the release they name.
 
 Every intentional difference between the port and the C oracle is listed here
 with: the input that shows it (reproducer), the spec reference that justifies
@@ -121,13 +124,17 @@ are resolved as "replicate" (Q-1/Q-2: D-024, module 10; Q-3: D-019, module 7).
 - Regression tests: `tests/tests/parse_diff.rs::q1_q2_epilog_line_breaks_replicate_c`,
   `crates/expat/src/parse/tests.rs::epilog_cr_lf_split_counts_two_lines_like_c`.
 
-### Q-2 Trailing CR at end of document: position depends on chunking — resolved: replicate
+### Q-2 Trailing CR at end of document: position depends on chunking — resolved: replicate; gone in libexpat 2.11.0
 
 - Reproducer: `<a/>\r` whole → `result ok 0 1 4 4` (the CR is not consumed);
   chunked → `result ok 0 2 0 5`.
 - Cause and decision: as Q-1 (D-024); the final call has no data, so the CR
   consumed by the previous chunk stays counted.
 - Regression test: `tests/tests/parse_diff.rs::q1_q2_epilog_line_breaks_replicate_c`.
+- libexpat 2.11.0 (D-069): the first `XML_Parse` call parses in place and
+  brings the position to the end of the input before returning, so
+  `<a/>\r` gives `result ok 0 2 0 5` whole and chunked; the port does the
+  same, and the test pins the new values.
 
 ### Q-3 BOM-less UTF-16 detection with a 1-byte first chunk — resolved: replicate
 
@@ -189,7 +196,15 @@ are resolved as "replicate" (Q-1/Q-2: D-024, module 10; Q-3: D-019, module 7).
 The exact set of chunk-dependent upstream vectors is pinned by
 `tests/tests/upstream_vectors.rs::oracle_chunk_dependence_is_exactly_the_known_set`.
 
-### Q-5 `toAscii` in `XmlParseXmlDecl` with an unknown encoding reads past `fromLim` and past the data — resolved: replicate inside the data, do not replicate the over-read (out-of-bounds read in C)
+### Q-5 `toAscii` in `XmlParseXmlDecl` with an unknown encoding reads past `fromLim` and past the data — resolved: replicate inside the data, do not replicate the over-read (out-of-bounds read in C); fixed in libexpat 2.11.0
+
+- **Closed by libexpat 2.11.0** (#1492, CVE-2026-124317, D-069):
+  `unknown_toUtf8` and `unknown_toUtf16` stop with
+  `XML_CONVERT_INPUT_INCOMPLETE` before a sequence that extends past
+  `fromLim`. The port does the same; C and the port give `bad` 7 and 9 for
+  the two seeds and agree everywhere `xmldecl_unknown_diff.rs` looks,
+  including the case it used to pin for the port alone. The text below is
+  the history of the divergence under 2.9.0 and 2.10.0.
 
 - Reproducers (random test `init_diff::xml_decl_in_every_builtin_encoding`,
   now pinned in `tests/tests/xmldecl_unknown_diff.rs`): seed

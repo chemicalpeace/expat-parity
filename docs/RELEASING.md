@@ -1,10 +1,11 @@
 # Following libexpat releases
 
-The port is pinned to one libexpat release (currently 2.10.0, D-042) and
+The port is pinned to one libexpat release (currently 2.11.0, D-069) and
 compared with a vendored copy of it. This document is the procedure for
 moving to a new libexpat release, and for the weekly comparison with
 libexpat's development branch (D-062). D-042, the move from 2.9.0 to
-2.10.0, is the worked example.
+2.10.0, is the worked example; D-069, the move to 2.11.0, the most
+recent one.
 
 ## Weekly comparison with the development branch
 

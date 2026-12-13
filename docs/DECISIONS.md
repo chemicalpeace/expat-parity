@@ -2123,3 +2123,100 @@ recorded in DIVERGENCES.md.
   shared libraries are not provided. Tests that call libexpat internals
   remain unsupported (D-060).
 
+
+## D-069 Re-target the port and the oracle to libexpat 2.11.0 (2026-12-13)
+
+- **Decision.** The frozen target moves from 2.10.0 to **libexpat 2.11.0**
+  (tag `R_2_11_0`, commit `bbdb35e85b68284cb20ad8876c56e9b80175babb`),
+  following `docs/RELEASING.md` with D-042 as the example: the oracle is
+  re-vendored byte for byte in a commit of its own and built with
+  `-fno-strict-aliasing` as libexpat's own builds are (#1495), and the
+  port follows every change observable through the differential harness.
+- **Security fixes.**
+  - CVE-2026-124317 (#1492): `unknown_toUtf8` and `unknown_toUtf16` stop
+    with `XML_CONVERT_INPUT_INCOMPLETE` before a multi-byte sequence that
+    extends past the input. This is divergence Q-5 of the port (D-035):
+    the port never read past the buffer but stopped elsewhere than C. C
+    and the port now agree, and the tests that pinned the port compare
+    both.
+  - CVE-2026-134703 (#1519): the UTF-16 to UTF-16 converter first cuts the
+    input to what fits in the output (reporting
+    `XML_CONVERT_OUTPUT_EXHAUSTED` when it had to cut, even a single odd
+    byte), then leaves a high surrogate among the last two bytes for the
+    next call. Only `XML_UNICODE` builds pass UTF-16 to handlers; the port
+    and its C interface report UTF-8 only, so no handler could receive an
+    isolated surrogate. The converter, used by the tokenizer tests, is
+    ported and compared with C on every string up to three units.
+  - CVE-2026-128241 (#1502) is in `xmlwf`, which the port does not have.
+  - `tests/tests/cve_2_11_0.rs` runs the upstream reproducers.
+- **What else the port follows.**
+  - Names (#1507): `nametab.h` follows XML 1.0 Fifth Edition, U+00AA,
+    U+00B5 and U+00BA are no longer name characters in `latin1tab.h`, and
+    `utf8_isNmstrt4` and the UTF-16 surrogate pair tests accept
+    U+10000..U+EFFFF. The tables are regenerated (`gen_tables.py`), the
+    4-byte predicates compared with C on every lead and second byte and
+    on every surrogate pair. The Fifth Edition option of D-064 now
+    classifies exactly as the default (checked on every BMP code unit);
+    `Parser::set_fifth_edition_names` is deprecated and changes nothing.
+  - `size_t` instead of `int` (#1462, #1464, #1465, #1466, #1475, #1479,
+    #1480, #1487): `BLOCK.size`
+    (two-word block header; `poolBytesToAllocateFor` and `poolGrow` in
+    `size_t`, blocks no longer limited to `INT_MAX` characters),
+    `TAG.rawNameLength`, `CONTENT_SCAFFOLD`, the DTD scaffold counters,
+    `dtd->scaffIndex` elements and `m_lastBufferRequestSize`. The tracker
+    charges the new sizes; `tracker_sizes.rs` compares them with the C
+    compiler. Dropped `INT_MAX` checks (`m_attsSize`, entity value
+    lengths, `getAttributeId`, `nextScaffoldPart`) are dropped in the port
+    too; the entity declaration handler call refuses a value longer than
+    `INT_MAX` (NO_MEMORY), and `build_model` refuses a model with more
+    children than an `unsigned int` holds.
+  - Input buffer (#1430, #1455, #1476, #1481, #1491, #1501, #1503,
+    #1505, #1506):
+    `XML_Parse64`, `XML_GetBuffer64` and `XML_ParseBuffer64` (in the C
+    interface; the Rust API takes `usize` lengths already). The first
+    `XML_Parse` call of a document parses its input in place and copies
+    only what the next call needs; the port parses a copy of the input in
+    a temporary buffer with the same offsets. The buffer starts at
+    `INIT_BUFFER_SIZE` (it doubled once before comparing in 2.10.0) and
+    may exceed `INT_MAX` bytes. After an error in such a call the event
+    pointer is rescued into the parser's buffer and the byte index
+    rewound; calls that leave the parser waiting for input move the event
+    pointer to the parse position (`advanceEventPtr`).
+  - Handlers (#1469, #1485): character data and default text go to the C
+    handlers in pieces of at most `INT_MAX` bytes, and a handler that
+    clears itself gets no further piece.
+  - `XML_GetInputContext` and `XML_GetInputContext64` answer only from
+    inside a handler (#1471); `Parser::input_context` of the Rust API
+    still answers between calls, from the parser's own buffer.
+  - `m_idAttIndex` is initialised to -1 in `parserInit` (#1517), which is
+    what the C interface returned already: the difference of D-056 is
+    gone.
+- **Found on the way.** `XML_ParserReset` kept the parser's input buffer
+  in libexpat (`parserInit` empties it) but not in the port, so a pointer
+  from `XML_GetBuffer` before the reset dangled; libexpat 2.11.0's
+  `test_parsebuffer64` writes through one. The port now keeps the buffer.
+- **Not ported (no observable effect in the port).** The `xmlwf` changes;
+  build system, documentation and CI changes; `XmlGetUtf16*Encoding*`
+  accessors for the test suite (white-box, D-060); type-only changes
+  (`NULL` for `0`, #1477; debug level literals, #1468); `lookupWithLength`
+  scope changes; `XML_CONTEXT_BYTES == 0` branches.
+- **Consequences.** The port, the README, the crate docs, STATE and the C
+  interface version say 2.11.0. Divergences Q-5 and the `m_idAttIndex`
+  note of D-056 are closed; Q-2 no longer depends on chunking in C, and
+  Q-1 still does. `upstream.traces.jsonl` is regenerated (one vector: a
+  name outside the BMP is now accepted). Tests that pinned 2.10.0
+  behaviour now pin 2.11.0's: positions after repeated errors, the
+  trailing CR of Q-2, the first buffer size, the input context between
+  calls, an external parameter entity's position after a successful
+  final call, tracker line numbers of the 2.11.0 `xmlparse.c`. Buffer
+  requests near `INT_MAX` now allocate, so the generated requests stay at
+  a few megabytes. `scripts/runtests-check.sh` builds libexpat 2.11.0's
+  test suite (new files `fifth_edition_tests.c`, `utfx.c`), fails when
+  `runtests` does not finish, and its white-box stand-ins free the
+  test's parser before failing, because 2.11.0's allocation tests check
+  for leaks in their teardown, which minicheck skips after a failure:
+  5457 of 5556 runs pass, the 99 others are the 13 white-box tests. The
+  drop-in file is `libexpat.so.1.14.0`, the name libexpat 2.11.0
+  installs. The size of the parser structure with a four-byte
+  `unsigned long` (1088) is computed and still to be confirmed on the
+  Windows CI job.

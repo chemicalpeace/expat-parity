@@ -5,13 +5,17 @@ state change. Read with `docs/DECISIONS.md` and `git log`.
 
 ## Snapshot
 
-- **Target:** libexpat 2.10.0 (`R_2_10_0`, `a70841d9ffa64ddde29ab824ed6305035ebe4c47`) — frozen (D-001, moved from 2.9.0 by D-042 on 2026-11-13).
-- **2.10.0 parity (local branch `cve-2-10-0-check`, not pushed):** oracle
-  re-vendored at 2.10.0; the port follows CVE-2026-115506 (precomputed
-  entity expansion sizes, `parse/expansion`), #1415, #1444 and #1450;
-  everything else in 2.10.0 has no observable effect in the port (D-042
-  lists it). Full suite green in debug and release on aarch64 Linux; not
-  yet run on macOS/Windows CI, under Miri or the fuzz smoke tests.
+- **Target:** libexpat 2.11.0 (`R_2_11_0`, `bbdb35e85b68284cb20ad8876c56e9b80175babb`) — frozen (D-001; moved from 2.9.0 by D-042 on 2026-11-13 and from 2.10.0 by D-069 on 2026-12-13).
+- **2.11.0 parity (branch `libexpat-2.11.0`, D-069):** oracle re-vendored
+  at 2.11.0; the port follows CVE-2026-124317 (closes Q-5) and
+  CVE-2026-134703, the Fifth Edition names, the `size_t` migration, the
+  in-place first `XML_Parse` call and the event pointer changes, the
+  64-bit buffer functions and the other observable changes D-069 lists.
+  Release workspace tests (debug and release), `capi-check.sh` (152,610
+  runs equal), `w3c-check.sh` (12,930 runs, 0 mismatches) and
+  `runtests-check.sh` (libexpat 2.11.0's suite: 5457 of 5556 runs pass,
+  the rest are the 13 white-box tests) pass on aarch64 Linux; macOS and
+  Windows CI, Miri and the fuzz smoke tests run on the pull request.
 - **Throughput measurement:** harness in `benches/filc/`. On one aarch64
   Linux VM, before D-043, port throughput was 1.91x-2.44x that of C
   libexpat 2.10.0 built with Fil-C 0.687 and 0.50x-0.83x that of C built

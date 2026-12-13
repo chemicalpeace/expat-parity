@@ -1521,10 +1521,8 @@ impl Parser {
             // Do we need to rescue `m_eventPtr`? It cannot keep pointing
             // into `s` after the call.
             let rescue = self.event_ptr.filter(|&ev| ev <= len);
-            if let Some(ev) = rescue {
-                if let Some(pos) = self.position_ptr {
-                    self.update_position(pos, ev);
-                }
+            if let (Some(ev), Some(pos)) = (rescue, self.position_ptr) {
+                self.update_position(pos, ev);
             }
             self.restore_buffer(saved);
             if let Some(ev) = rescue {

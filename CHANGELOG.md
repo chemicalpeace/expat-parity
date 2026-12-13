@@ -5,14 +5,45 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+- The port follows libexpat 2.11.0 (D-069): CVE-2026-124317 (an unknown
+  encoding's converter is not called for a sequence that extends past the
+  input; the port did not read past the buffer before but stopped
+  elsewhere than libexpat, divergence Q-5, now closed) and
+  CVE-2026-134703 (the UTF-16 to UTF-16 converter never splits a
+  surrogate pair; handlers of the port receive UTF-8 only and were not
+  exposed). CVE-2026-128241 concerns `xmlwf`, which the port does not
+  have.
+
 ### Added
 - `.github/workflows/dropin.yml`: builds the drop-in `libexpat.so.1`
-  from a release tag on Linux x86_64 and aarch64, runs libexpat 2.10.0's
-  test suite against it and attaches the archives to the GitHub release
+  from a release tag on Linux x86_64 and aarch64, runs libexpat's test
+  suite against it and attaches the archives to the GitHub release
   (D-068).
+- C interface: `XML_Parse64`, `XML_GetBuffer64` and `XML_ParseBuffer64`
+  (libexpat 2.11.0).
 
 ### Changed
+- Target libexpat 2.11.0 (D-069): names follow XML 1.0 Fifth Edition by
+  default, including characters outside the Basic Multilingual Plane;
+  U+00AA, U+00B5 and U+00BA are no longer name characters. The first
+  `parse` call of a document parses its input in place; the input buffer
+  starts at 1024 bytes and may grow beyond `i32::MAX`; event positions
+  after an error in the first call and between calls follow 2.11.0. The
+  allocation tracker charges 2.11.0's structure sizes.
+- C interface: `XML_GetInputContext` and `XML_GetInputContext64` return
+  `NULL` outside a handler; character data and default text are passed in
+  pieces of at most `INT_MAX` bytes and stop when the handler clears
+  itself; `XML_ExpatVersion` is `expat_2.11.0`. The drop-in library file
+  is `libexpat.so.1.14.0`.
+- `Parser::set_fifth_edition_names` and `Parser::fifth_edition_names` are
+  deprecated: the Fifth Edition name rules are the default.
 - README: a section on the C interface and the drop-in library.
+
+### Fixed
+- `Parser::reset` (`XML_ParserReset`) keeps the input buffer, as
+  libexpat does, so a pointer from `XML_GetBuffer` before the reset stays
+  valid.
 
 ## [0.1.0-beta.2] - 2026-11-16
 

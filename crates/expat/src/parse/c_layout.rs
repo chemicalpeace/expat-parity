@@ -12,7 +12,7 @@
 //! every one of them with `sizeof` / `offsetof` taken by the C compiler
 //! from the vendored `xmlparse.c` (oracle) on every CI platform.
 //!
-//! Field lists are copied from libexpat 2.10.0 (`xmlparse.c`, `entities.h`,
+//! Field lists are copied from libexpat 2.11.0 (`xmlparse.c`, `entities.h`,
 //! `xmltok.h`, `hash_table.h`; line numbers at each constant, some still
 //! 2.9.0's where the definition did not change).
 
@@ -452,7 +452,7 @@ mod tests {
         // 32 / 40) were measured with clang's MSVC target and confirmed
         // against MSVC by tests/tests/tracker_sizes.rs on CI; 2.10.0 adds
         // one `size_t` to MALLOC_TRACKER (8 bytes on both), and 2.11.0
-        // makes `m_lastBufferRequestSize` a `size_t` (8 more on both);
+        // makes `m_lastBufferRequestSize` a `size_t` (8 more on both), and
         // the Windows CI job compares the result with MSVC.
         assert_eq!(parser_struct((4, 4)).0, 1088);
         assert_eq!(parser_struct((8, 8)).0, 1120);
