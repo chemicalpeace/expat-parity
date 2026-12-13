@@ -796,7 +796,7 @@ oracle_buffer_run(const unsigned char *doc, size_t len, const int *ops,
         st = XML_ParseBuffer(p, n, fin);
       }
     }
-    ob_printf(&o, "%d %d %ld %ld %ld %zu %d %llu %ld %ld %ld\n", (int)st,
+    ob_printf(&o, "%d %d %ld %ld %ld %zu %zu %llu %ld %ld %ld\n", (int)st,
               (int)XML_GetErrorCode(p), buf_off(p, p->m_bufferPtr),
               buf_off(p, p->m_bufferEnd), buf_off(p, p->m_bufferLim),
               p->m_partialTokenBytesBefore, p->m_lastBufferRequestSize,

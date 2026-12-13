@@ -88,8 +88,9 @@ use crate::tok::{
     Attribute, ConvertResult, Encoding, InitEncoding, Known, Position, update_position,
 };
 
-/// `INIT_BUFFER_SIZE`: the first buffer is twice this.
-const INIT_BUFFER_SIZE: i32 = 1024;
+/// `INIT_BUFFER_SIZE`: the size of the first buffer (twice this before
+/// libexpat 2.11.0, whose size loop doubled before comparing).
+const INIT_BUFFER_SIZE: usize = 1024;
 /// `XML_CONTEXT_BYTES`: bytes kept before the parse position (D-002).
 const XML_CONTEXT_BYTES: usize = 1024;
 /// `INIT_DATA_BUF_SIZE`: the buffer character data is converted into.
@@ -356,7 +357,7 @@ pub struct BufferState {
     /// `m_partialTokenBytesBefore`
     pub partial_token_bytes_before: usize,
     /// `m_lastBufferRequestSize`
-    pub last_buffer_request_size: i32,
+    pub last_buffer_request_size: usize,
     /// `m_parseEndByteIndex`
     pub parse_end_byte_index: u64,
     /// `m_eventPtr`
@@ -496,8 +497,8 @@ pub struct Parser {
     /// Names by XML 1.0 Fifth Edition instead of libexpat's Fourth Edition
     /// classes ([`Parser::set_fifth_edition_names`]); off by default.
     pub(crate) fifth_edition_names: bool,
-    /// `m_lastBufferRequestSize`
-    pub(crate) last_buffer_request_size: i32,
+    /// `m_lastBufferRequestSize` (a `size_t` since libexpat 2.11.0)
+    pub(crate) last_buffer_request_size: usize,
     /// `m_eventPtr`
     pub(crate) event_ptr: Option<usize>,
     /// `m_eventEndPtr`
@@ -1411,12 +1412,15 @@ impl Parser {
         true
     }
 
-    /// `XML_Parse`.
+    /// `XML_Parse64` (and `XML_Parse`, whose `int` length the C interface
+    /// checks): parses `s`; `is_final` marks the last piece.
+    ///
+    /// As in libexpat 2.11.0, the first call of a document parses `s` where
+    /// it is, without copying it into the parser's buffer first; only what
+    /// the next call needs (the unparsed rest and up to
+    /// `XML_CONTEXT_BYTES` before it) is copied afterwards. Later calls go
+    /// through [`Parser::get_buffer64`] and [`Parser::parse_buffer64`].
     pub fn parse<H: Handler>(&mut self, h: &mut H, s: &[u8], is_final: bool) -> Status {
-        let Ok(len) = i32::try_from(s.len()) else {
-            self.error_code = XmlError::InvalidArgument.into();
-            return Status::Error;
-        };
         match self.control.get() {
             Parsing::Suspended => {
                 self.error_code = XmlError::Suspended.into();
@@ -1435,30 +1439,245 @@ impl Parser {
             }
             Parsing::Parsing => {}
         }
-        let Some(buf) = self.get_buffer(len) else {
+        // Is this the first parse on the document (that has no chance at
+        // any past context bytes anyway)?
+        if self.parse_end_byte_index == 0 {
+            return self.parse_in_place(h, s, is_final);
+        }
+        let len = s.len();
+        let Some(buf) = self.get_buffer64(len) else {
             return Status::Error;
         };
-        if let Some(dst) = buf.get_mut(..s.len()) {
+        if let Some(dst) = buf.get_mut(..len) {
             dst.copy_from_slice(s);
         }
-        self.parse_buffer(h, len, is_final)
+        self.parse_buffer64(h, len, is_final)
     }
 
-    /// `XML_GetBuffer`: space for `len` more bytes of input at the end of
-    /// the buffer, to be committed with [`Parser::parse_buffer`]. `None`
-    /// sets the error code.
+    /// The first-call branch of `XML_Parse64`: the processors read `s`
+    /// itself through a temporary buffer (C points `m_buffer`,
+    /// `m_bufferPtr`, `m_bufferEnd` and `m_bufferLim` at `s` for the call),
+    /// then the parser's own buffer takes what the next call needs.
+    fn parse_in_place<H: Handler>(&mut self, h: &mut H, s: &[u8], is_final: bool) -> Status {
+        let len = s.len();
+        // Detect overflow (a+b > MAX <==> b > MAX-a)
+        if len as u64 > u64::MAX - self.parse_end_byte_index {
+            self.error_code = XmlError::NoMemory.into();
+            self.event_ptr = None;
+            self.event_end_ptr = None;
+            self.processor = Processor::Error;
+            return Status::Error;
+        }
+        // The temporary buffer holds a copy of `s` (C uses `s` itself); a
+        // refusal of the global allocator is reported as C reports a
+        // failed buffer allocation (D-061).
+        let Ok(copy) = try_copy(s) else {
+            self.error_code = XmlError::NoMemory.into();
+            return Status::Error;
+        };
+        if crate::fallible::probe_arc::<Vec<u8>>().is_err() {
+            self.error_code = XmlError::NoMemory.into();
+            return Status::Error;
+        }
+        // Though this isn't a buffer request, we assume that `len` is the
+        // app's preferred buffer fill size, and therefore save it here.
+        self.last_buffer_request_size = len;
+        self.parse_end_byte_index += len as u64;
+        self.position_ptr = Some(0);
+        self.located = None;
+        self.final_buffer = is_final;
+        self.control.set_final_buffer(is_final);
+        // C's event pointers still point into the old buffer, never into
+        // `s`, so for the checks after the call they count as unset.
+        self.event_ptr = None;
+        self.event_end_ptr = None;
+
+        // Fake presence of a buffer for the processors and for the
+        // functions that read the buffer pointers.
+        let saved = (
+            core::mem::replace(&mut self.buffer, Arc::new(copy)),
+            self.has_buffer,
+            self.buffer_ptr,
+            self.buffer_end,
+        );
+        self.has_buffer = true;
+        self.buffer_ptr = 0;
+        self.buffer_end = len;
+        self.parse_end_ptr = Some(len);
+
+        let mut end = 0;
+        let result = self.call_processor(h, 0, len, &mut end);
+
+        if let Err(e) = result {
+            self.error_code = e;
+            // Do we need to rescue `m_eventPtr`? It cannot keep pointing
+            // into `s` after the call.
+            let rescue = self.event_ptr.filter(|&ev| ev <= len);
+            if let Some(ev) = rescue {
+                if let Some(pos) = self.position_ptr {
+                    self.update_position(pos, ev);
+                }
+            }
+            self.restore_buffer(saved);
+            if let Some(ev) = rescue {
+                let rewind_by = len - ev;
+                // Ensure presence of a buffer so that `m_eventPtr` can
+                // point into it.
+                if !self.has_buffer && !self.internal_get_buffer64(1) {
+                    self.error_code = e;
+                    self.event_ptr = None;
+                    self.event_end_ptr = None;
+                    self.processor = Processor::Error;
+                    return Status::Error;
+                }
+                self.event_ptr = Some(self.buffer_ptr);
+                self.event_end_ptr = Some(self.buffer_ptr);
+                self.position_ptr = Some(self.buffer_ptr);
+                self.parse_end_ptr = Some(self.buffer_ptr);
+                // To make `XML_GetCurrentByteIndex64` work:
+                self.parse_end_byte_index -= rewind_by as u64;
+            } else {
+                self.event_ptr = None;
+                self.event_end_ptr = None;
+                self.position_ptr = None;
+            }
+            self.located = None;
+            self.processor = Processor::Error;
+            return Status::Error;
+        }
+        self.error_code = XmlError::None.into();
+
+        let useful = self.is_inside_entity()
+            .then_some(self.event_ptr)
+            .flatten()
+            .filter(|&ev| ev <= end);
+        let event_context_size = useful.map_or(0, |ev| end - ev);
+        let event_len = match (useful, self.event_end_ptr) {
+            (Some(ev), Some(ee)) => ee.wrapping_sub(ev).min(event_context_size),
+            _ => 0,
+        };
+
+        let status = match self.control.get() {
+            Parsing::Suspended => Status::Suspended,
+            Parsing::Initialized | Parsing::Parsing => {
+                if is_final {
+                    self.control.set(Parsing::Finished);
+                }
+                Status::Ok
+            }
+            Parsing::Finished => Status::Ok,
+        };
+
+        if let Some(pos) = self.position_ptr {
+            self.update_position(pos, end);
+        }
+        self.restore_buffer(saved);
+
+        let n_left_over = len - end;
+        let context_size = XML_CONTEXT_BYTES.max(event_context_size);
+        let bytes_to_copy = if context_size > len - n_left_over {
+            len
+        } else {
+            context_size + n_left_over
+        };
+        if bytes_to_copy > 0 {
+            if !self.internal_get_buffer64(bytes_to_copy) {
+                self.event_ptr = None;
+                self.event_end_ptr = None;
+                self.located = None;
+                self.processor = Processor::Error;
+                return Status::Error;
+            }
+            // The buffer was empty and this is the first parse: nothing to
+            // preserve, so the bytes go to the start of the buffer.
+            let tail = s.get(len - bytes_to_copy..).unwrap_or_default();
+            let copied = self
+                .buffer_mut()
+                .and_then(|b| b.get_mut(..bytes_to_copy))
+                .map(|dst| dst.copy_from_slice(tail));
+            if copied.is_none() {
+                self.error_code = XmlError::NoMemory.into();
+                self.event_ptr = None;
+                self.event_end_ptr = None;
+                self.located = None;
+                self.processor = Processor::Error;
+                return Status::Error;
+            }
+        } else if !self.has_buffer && !self.internal_get_buffer64(1) {
+            // Ensure presence of a buffer so that `m_eventPtr` can point
+            // into it.
+            self.event_ptr = None;
+            self.event_end_ptr = None;
+            self.located = None;
+            self.processor = Processor::Error;
+            return Status::Error;
+        }
+        self.buffer_ptr = bytes_to_copy - n_left_over;
+        self.buffer_end = bytes_to_copy;
+        self.position_ptr = Some(self.buffer_ptr);
+        self.parse_end_ptr = Some(self.buffer_end);
+        let ev = self.buffer_ptr - event_context_size;
+        self.event_ptr = Some(ev);
+        self.event_end_ptr = Some(ev + event_len);
+        self.located = None;
+        status
+    }
+
+    /// Puts back the buffer that [`Parser::parse_in_place`] replaced.
+    fn restore_buffer(&mut self, saved: (Arc<Vec<u8>>, bool, usize, usize)) {
+        let (buffer, has_buffer, buffer_ptr, buffer_end) = saved;
+        self.buffer = buffer;
+        self.has_buffer = has_buffer;
+        self.buffer_ptr = buffer_ptr;
+        self.buffer_end = buffer_end;
+    }
+
+    /// `isInsideEntity`: an internal, attribute or value entity is open.
+    fn is_inside_entity(&self) -> bool {
+        !self.open_internal_entities.is_empty()
+            || !self.open_attribute_entities.is_empty()
+            || !self.open_value_entities.is_empty()
+    }
+
+    /// `advanceEventPtr`: after a call that leaves the parser waiting for
+    /// more input, moves `m_eventPtr` to `m_bufferPtr` when it is unset or
+    /// points into the buffer before it (libexpat 2.11.0).
+    fn advance_event_ptr(&mut self) {
+        if !self.has_buffer || self.is_inside_entity() {
+            return;
+        }
+        if self.event_ptr.is_none_or(|ev| ev < self.buffer_ptr) {
+            self.event_ptr = Some(self.buffer_ptr);
+            if self.event_end_ptr.is_some_and(|ee| ee < self.buffer_ptr) {
+                self.event_end_ptr = Some(self.buffer_ptr);
+            }
+        }
+    }
+
+    /// `XML_GetBuffer`: [`Parser::get_buffer64`] for an `int` length; a
+    /// negative one fails with `XML_ERROR_NO_MEMORY`.
     pub fn get_buffer(&mut self, len: i32) -> Option<&mut [u8]> {
+        let Ok(len) = usize::try_from(len) else {
+            self.error_code = XmlError::NoMemory.into();
+            return None;
+        };
+        self.get_buffer64(len)
+    }
+
+    /// `XML_GetBuffer64`: space for `len` more bytes of input at the end
+    /// of the buffer, to be committed with [`Parser::parse_buffer64`].
+    /// `None` sets the error code.
+    pub fn get_buffer64(&mut self, len: usize) -> Option<&mut [u8]> {
         if !self.reserve_buffer(len) {
             return None;
         }
         self.buffer_space(len)
     }
 
-    /// The space [`Parser::get_buffer`] returns after a successful
+    /// The space [`Parser::get_buffer64`] returns after a successful
     /// [`Parser::reserve_buffer`] for the same `len`.
-    pub fn buffer_space(&mut self, len: i32) -> Option<&mut [u8]> {
+    pub fn buffer_space(&mut self, len: usize) -> Option<&mut [u8]> {
         let end = self.buffer_end;
-        let len = usize::try_from(len).ok()?;
         self.buffer_mut()?.get_mut(end..end.checked_add(len)?)
     }
 
@@ -1484,13 +1703,11 @@ impl Parser {
         }
     }
 
-    /// The work of `XML_GetBuffer` without the returned pointer: makes room
-    /// for `len` more bytes, or returns `false` and sets the error code.
-    pub fn reserve_buffer(&mut self, len: i32) -> bool {
-        if len < 0 {
-            self.error_code = XmlError::NoMemory.into();
-            return false;
-        }
+    /// The work of `XML_GetBuffer64` without the returned pointer: checks
+    /// the parsing status, records `len` as the application's preferred
+    /// fill size, and makes room for `len` more bytes, or returns `false`
+    /// and sets the error code.
+    pub fn reserve_buffer(&mut self, len: usize) -> bool {
         match self.control.get() {
             Parsing::Suspended => {
                 self.error_code = XmlError::Suspended.into();
@@ -1502,111 +1719,115 @@ impl Parser {
             }
             Parsing::Initialized | Parsing::Parsing => {}
         }
+        // Whether or not the request succeeds, `len` seems to be the app's
+        // preferred buffer fill size; remember it.
         self.last_buffer_request_size = len;
+        self.internal_get_buffer64(len)
+    }
+
+    /// `internalGetBuffer64`: makes room for `len` more bytes without
+    /// checking the parsing status or recording `len`; `false` sets the
+    /// error code.
+    fn internal_get_buffer64(&mut self, len: usize) -> bool {
         let lim = self.buffer.len();
-        let free = if self.has_buffer {
-            lim - self.buffer_end
+        let free = if self.has_buffer { lim - self.buffer_end } else { 0 };
+        if len <= free && self.has_buffer {
+            return true;
+        }
+        let left_unparsed = if self.has_buffer {
+            self.buffer_end - self.buffer_ptr
         } else {
             0
         };
-        if len as usize > free || !self.has_buffer {
-            let parsing = if self.has_buffer {
-                self.buffer_end - self.buffer_ptr
-            } else {
-                0
-            };
-            // C: `(int)((unsigned)len + (unsigned)parsing)`, rejected when
-            // negative.
-            let Ok(needed) = i32::try_from((len as u32).wrapping_add(parsing as u32)) else {
-                self.error_code = XmlError::NoMemory.into();
-                return false;
-            };
-            let parsed = if self.has_buffer { self.buffer_ptr } else { 0 };
-            let keep = parsed.min(XML_CONTEXT_BYTES);
-            let Some(needed) = needed.checked_add(keep as i32) else {
-                self.error_code = XmlError::NoMemory.into();
-                return false;
-            };
-            if self.has_buffer && needed as usize <= lim {
-                if keep < parsed {
-                    let offset = parsed - keep;
-                    let end = self.buffer_end;
-                    let Some(b) = self.buffer_mut() else {
-                        self.error_code = XmlError::NoMemory.into();
-                        return false;
-                    };
-                    b.copy_within(offset..end, 0);
-                    self.buffer_end -= offset;
-                    self.buffer_ptr -= offset;
-                }
-            } else {
-                let mut size = if lim == 0 { INIT_BUFFER_SIZE } else { lim as i32 };
-                loop {
-                    size = (2u32.wrapping_mul(size as u32)) as i32;
-                    if !(size < needed && size > 0) {
-                        break;
-                    }
-                }
-                if size <= 0 {
-                    self.error_code = XmlError::NoMemory.into();
-                    return false;
-                }
-                // C allocates the input buffer with the plain `malloc_fcn`,
-                // outside the allocation tracker ("to leave limiting the
-                // input size to the application", `xmlparse.c` 2601-2603),
-                // so the port does not charge it either; it frees the old
-                // buffer after copying.
-                // The Rust memory before the suite's call (D-061).
-                let Ok(mut new_buf) = try_filled(0u8, size as usize) else {
+        let Some(needed) = len.checked_add(left_unparsed) else {
+            self.error_code = XmlError::NoMemory.into();
+            return false;
+        };
+        let parsed = if self.has_buffer { self.buffer_ptr } else { 0 };
+        let keep = parsed.min(XML_CONTEXT_BYTES);
+        let Some(needed) = needed.checked_add(keep) else {
+            self.error_code = XmlError::NoMemory.into();
+            return false;
+        };
+        if self.has_buffer && needed <= lim {
+            if keep < parsed {
+                let offset = parsed - keep;
+                let end = self.buffer_end;
+                let Some(b) = self.buffer_mut() else {
                     self.error_code = XmlError::NoMemory.into();
                     return false;
                 };
-                // A handler still reading the shared buffer: `set_buffer`
-                // below creates a new `Arc` (D-067).
-                if Arc::get_mut(&mut self.buffer).is_none()
-                    && crate::fallible::probe_arc::<Vec<u8>>().is_err()
-                {
-                    self.error_code = XmlError::NoMemory.into();
-                    return false;
-                }
-                if !self.tracker.t.untracked_malloc(size as usize) {
-                    self.error_code = XmlError::NoMemory.into();
-                    return false;
-                }
-                if self.has_buffer {
-                    self.tracker.t.untracked_free(self.buffer.len());
-                }
-                if self.has_buffer {
-                    let from = self.buffer_ptr - keep;
-                    let n = self.buffer_end - from;
-                    if let (Some(dst), Some(src)) =
-                        (new_buf.get_mut(..n), self.buffer.get(from..self.buffer_end))
-                    {
-                        dst.copy_from_slice(src);
-                    }
-                    self.buffer_end = n;
-                    self.buffer_ptr = keep;
-                } else {
-                    self.buffer_end = 0;
-                    self.buffer_ptr = 0;
-                }
-                self.set_buffer(new_buf);
-                self.has_buffer = true;
+                b.copy_within(offset..end, 0);
+                self.buffer_end -= offset;
+                self.buffer_ptr -= offset;
             }
-            self.event_ptr = None;
-            self.event_end_ptr = None;
-            self.position_ptr = None;
+        } else {
+            let mut size = if lim == 0 { INIT_BUFFER_SIZE } else { lim };
+            while size < needed && size <= usize::MAX / 2 {
+                size *= 2;
+            }
+            if size < needed {
+                self.error_code = XmlError::NoMemory.into();
+                return false;
+            }
+            // C allocates the input buffer with the plain `malloc_fcn`,
+            // outside the allocation tracker ("to leave limiting the input
+            // size to the application"), so the port does not charge it
+            // either; it frees the old buffer after copying.
+            // The Rust memory before the suite's call (D-061).
+            let Ok(mut new_buf) = try_filled(0u8, size) else {
+                self.error_code = XmlError::NoMemory.into();
+                return false;
+            };
+            // A handler still reading the shared buffer: `set_buffer`
+            // below creates a new `Arc` (D-067).
+            if Arc::get_mut(&mut self.buffer).is_none()
+                && crate::fallible::probe_arc::<Vec<u8>>().is_err()
+            {
+                self.error_code = XmlError::NoMemory.into();
+                return false;
+            }
+            if !self.tracker.t.untracked_malloc(size) {
+                self.error_code = XmlError::NoMemory.into();
+                return false;
+            }
+            if self.has_buffer {
+                self.tracker.t.untracked_free(self.buffer.len());
+                let from = self.buffer_ptr - keep;
+                let n = self.buffer_end - from;
+                if let (Some(dst), Some(src)) =
+                    (new_buf.get_mut(..n), self.buffer.get(from..self.buffer_end))
+                {
+                    dst.copy_from_slice(src);
+                }
+                self.buffer_end = n;
+                self.buffer_ptr = keep;
+            } else {
+                self.buffer_end = 0;
+                self.buffer_ptr = 0;
+            }
+            self.set_buffer(new_buf);
+            self.has_buffer = true;
         }
+        self.event_ptr = None;
+        self.event_end_ptr = None;
+        self.position_ptr = None;
         true
     }
 
-    /// `XML_ParseBuffer`: parses `len` bytes written into the space that
-    /// [`Parser::get_buffer`] returned.
+    /// `XML_ParseBuffer`: [`Parser::parse_buffer64`] for an `int` length;
+    /// a negative one fails with `XML_ERROR_INVALID_ARGUMENT`.
     pub fn parse_buffer<H: Handler>(&mut self, h: &mut H, len: i32, is_final: bool) -> Status {
-        if len < 0 {
+        let Ok(len) = usize::try_from(len) else {
             self.error_code = XmlError::InvalidArgument.into();
             return Status::Error;
-        }
+        };
+        self.parse_buffer64(h, len, is_final)
+    }
+
+    /// `XML_ParseBuffer64`: parses `len` bytes written into the space that
+    /// [`Parser::get_buffer64`] returned.
+    pub fn parse_buffer64<H: Handler>(&mut self, h: &mut H, len: usize, is_final: bool) -> Status {
         match self.control.get() {
             Parsing::Suspended => {
                 self.error_code = XmlError::Suspended.into();
@@ -1634,11 +1855,11 @@ impl Parser {
         } else {
             0
         };
-        if len as usize > free {
+        if len > free {
             self.error_code = XmlError::InvalidArgument.into();
             return Status::Error;
         }
-        if u64::from(len as u32) > u64::MAX - self.parse_end_byte_index {
+        if len as u64 > u64::MAX - self.parse_end_byte_index {
             self.error_code = XmlError::NoMemory.into();
             self.event_ptr = None;
             self.event_end_ptr = None;
@@ -1648,9 +1869,9 @@ impl Parser {
         let start = self.buffer_ptr;
         self.position_ptr = Some(start);
         self.located = None;
-        self.buffer_end += len as usize;
+        self.buffer_end += len;
         self.parse_end_ptr = Some(self.buffer_end);
-        self.parse_end_byte_index += u64::from(len as u32);
+        self.parse_end_byte_index += len as u64;
         self.final_buffer = is_final;
         self.control.set_final_buffer(is_final);
 
@@ -1679,6 +1900,7 @@ impl Parser {
             self.update_position(pos, self.buffer_ptr);
         }
         self.position_ptr = Some(self.buffer_ptr);
+        self.advance_event_ptr();
         status
     }
 
@@ -1731,6 +1953,7 @@ impl Parser {
             self.update_position(pos, self.buffer_ptr);
         }
         self.position_ptr = Some(self.buffer_ptr);
+        self.advance_event_ptr();
         status
     }
 
@@ -1772,7 +1995,7 @@ impl Parser {
                 available += self.buffer.len() - self.buffer_end;
             }
             let enough = have_now >= had_before.saturating_mul(2)
-                || self.last_buffer_request_size as usize > available;
+                || self.last_buffer_request_size > available;
             if !enough {
                 *end_ptr = start;
                 return Ok(());

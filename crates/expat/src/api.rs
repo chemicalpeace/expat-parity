@@ -321,9 +321,10 @@ impl Parser {
     ///
     /// The space is valid until the next call on the parser. Its contents
     /// are unspecified: only the first bytes written and then passed to
-    /// `parse_buffer` are read. As in C, the request fails with
-    /// [`ErrorCode::NoMemory`] when the buffer would grow past `i32::MAX`
-    /// bytes, and with [`ErrorCode::Finished`] after the final piece.
+    /// `parse_buffer` are read. As in C (`XML_GetBuffer64`), the request
+    /// fails with [`ErrorCode::NoMemory`] when the buffer cannot grow to
+    /// the size needed, and with [`ErrorCode::Finished`] after the final
+    /// piece.
     ///
     /// ```
     /// let mut p = expat::Parser::new([7; 16]);
@@ -333,7 +334,6 @@ impl Parser {
     /// # Ok::<(), expat::Error>(())
     /// ```
     pub fn buffer(&mut self, len: usize) -> Result<&mut [u8], Error> {
-        let len = c_len(len);
         if !self.inner.reserve_buffer(len) {
             let code = self.error_code().unwrap_or(ErrorCode::UnexpectedState);
             return Err(self.error(code));
@@ -359,9 +359,7 @@ impl Parser {
     /// with [`ErrorCode::InvalidArgument`].
     pub fn parse_buffer(&mut self, len: usize, is_final: bool) -> Result<(), Error> {
         self.inner.set_handlers(parse::HandlerSet::default());
-        let status = self
-            .inner
-            .parse_buffer(&mut NoCallbacks, c_len(len), is_final);
+        let status = self.inner.parse_buffer64(&mut NoCallbacks, len, is_final);
         self.result(status)
     }
 
@@ -388,7 +386,7 @@ impl Parser {
         self.inner.set_handlers(events.handler_set());
         let status = self
             .inner
-            .parse_buffer(&mut Adapter(handler), c_len(len), is_final);
+            .parse_buffer64(&mut Adapter(handler), len, is_final);
         self.result(status)
     }
 
@@ -510,8 +508,11 @@ impl Parser {
 
     /// The parser's input buffer up to the end of the input passed so far
     /// and the offset of the current event in it, or `None` when there is
-    /// no current event (`XML_GetInputContext64` between calls;
-    /// [`Handler::input_context`] gives it inside a handler).
+    /// no current event ([`Handler::input_context`] gives it inside a
+    /// handler). Since libexpat 2.11.0 `XML_GetInputContext64` answers only
+    /// inside a handler, because between calls its pointer could refer to
+    /// input the application has released; the parser's buffer here is its
+    /// own, so this method still answers between calls.
     ///
     /// ```
     /// let mut p = expat::Parser::new([7; 16]);
@@ -966,14 +967,6 @@ impl Stopper {
     pub fn set_reparse_deferral_enabled(&self, on: bool) {
         self.0.request_reparse_deferral(on);
     }
-}
-
-/// A length as the C `int` the core takes: lengths above `i32::MAX` become
-/// -1, which the core refuses as C refuses a negative length
-/// (`XML_GetBuffer`: [`ErrorCode::NoMemory`]; `XML_ParseBuffer`:
-/// [`ErrorCode::InvalidArgument`]).
-fn c_len(len: usize) -> i32 {
-    i32::try_from(len).unwrap_or(-1)
 }
 
 /// A parse error: its code and where the parser stood when it occurred.

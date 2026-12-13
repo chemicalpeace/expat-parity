@@ -25,15 +25,17 @@ fn check(doc: &[u8], ops: &[BufferOp], ns: bool, deferral: bool) {
 }
 
 /// Requests that are either at least `n` and small enough to allocate, or
-/// fail without allocating (negative, or so large that C's size
-/// computation overflows). `XML_ParseBuffer` accepts any length up to the
+/// fail without allocating (negative). Before libexpat 2.11.0 requests
+/// near `INT_MAX` failed too (C's size computation overflowed `int`);
+/// since 2.11.0 they allocate, so the large requests here stay at a few
+/// megabytes. `XML_ParseBuffer` accepts any length up to the
 /// end of the allocated buffer, but an application may only rely on the
 /// `len` it asked `XML_GetBuffer` for; parsing bytes it never wrote would
 /// compare uninitialised C memory, so the tests keep `n <= req`.
 fn random_req(r: &mut Rng, n: i32) -> i32 {
     match r.below(10) {
         0 => -1 - r.below(3) as i32,
-        1 => i32::MAX - r.below(1000) as i32,
+        1 => (1 << 22) - r.below(1000) as i32,
         2 => n,
         3 => n.max(r.below(70_000) as i32),
         _ => n + r.below(3000) as i32,
@@ -138,10 +140,12 @@ fn buffer_edge_cases_match_c() {
                 is_final: true,
             },
         ],
-        // Overflowing requests.
+        // Large requests: since libexpat 2.11.0 the buffer is no longer
+        // limited to INT_MAX bytes, so a request near INT_MAX would really
+        // allocate; these stay large enough to need several doublings.
         vec![
             BufferOp::Buffer {
-                req: i32::MAX,
+                req: 1 << 26,
                 n: 0,
                 is_final: false,
             },
@@ -153,7 +157,7 @@ fn buffer_edge_cases_match_c() {
         vec![
             small(3),
             BufferOp::Buffer {
-                req: i32::MAX - 2,
+                req: (1 << 26) - 2,
                 n: 0,
                 is_final: false,
             },
