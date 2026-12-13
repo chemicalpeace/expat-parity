@@ -12,7 +12,7 @@
 //! every one of them with `sizeof` / `offsetof` taken by the C compiler
 //! from the vendored `xmlparse.c` (oracle) on every CI platform.
 //!
-//! Field lists are copied from libexpat 2.10.0 (`xmlparse.c`, `entities.h`,
+//! Field lists are copied from libexpat 2.11.0 (`xmlparse.c`, `entities.h`,
 //! `xmltok.h`, `hash_table.h`; line numbers at each constant, some still
 //! 2.9.0's where the definition did not change).
 
@@ -83,10 +83,10 @@ const HASH_TABLE: Ty = c_struct(&[PTR, UCHAR, SIZE_T, SIZE_T, PTR]);
 /// `TAG_NAME` (`xmlparse.c` 277-284): three pointers, three `size_t`.
 const TAG_NAME: Ty = c_struct(&[PTR, PTR, PTR, SIZE_T, SIZE_T, SIZE_T]);
 
-/// `sizeof(TAG)` (`xmlparse.c` 299-310): `parent`, `rawName`,
-/// `int rawNameLength`, `TAG_NAME name`, the `buf` union of two pointers,
-/// `bufEnd`, `bindings`.
-pub const TAG: usize = c_struct(&[PTR, PTR, INT, TAG_NAME, PTR, PTR, PTR]).0;
+/// `sizeof(TAG)` (`xmlparse.c` 2.11.0): `parent`, `rawName`,
+/// `size_t rawNameLength`, `TAG_NAME name`, the `buf` union of two
+/// pointers, `bufEnd`, `bindings`.
+pub const TAG: usize = c_struct(&[PTR, PTR, SIZE_T, TAG_NAME, PTR, PTR, PTR]).0;
 
 /// `sizeof(BINDING)` (`xmlparse.c` 262-270): five pointers, `size_t
 /// uriLen`, `size_t uriAlloc`.
@@ -108,13 +108,14 @@ pub const ENTITY: usize = c_struct(&[
 /// `XML_Content` (`expat.h`): what `build_model` allocates per node.
 pub const XML_CONTENT: usize = c_struct(&[ENUM, ENUM, PTR, UINT, PTR]).0;
 
-/// `sizeof(CONTENT_SCAFFOLD)` (`xmlparse.c` 330-338): two enums, a
-/// pointer, four `int`s.
-pub const CONTENT_SCAFFOLD: usize = c_struct(&[ENUM, ENUM, PTR, INT, INT, INT, INT]).0;
+/// `sizeof(CONTENT_SCAFFOLD)` (`xmlparse.c` 2.11.0): two enums, a
+/// pointer, four `size_t` (four `int` before 2.11.0).
+pub const CONTENT_SCAFFOLD: usize =
+    c_struct(&[ENUM, ENUM, PTR, SIZE_T, SIZE_T, SIZE_T, SIZE_T]).0;
 
-/// `offsetof(BLOCK, s)` (`xmlparse.c` 342-346): `struct block *next; int
-/// size;` before the `XML_Char` array.
-pub const BLOCK_HEADER: usize = offset_after(&[PTR, INT], UCHAR.1);
+/// `offsetof(BLOCK, s)` (`xmlparse.c` 2.11.0): `struct block *next;
+/// size_t size;` before the `XML_Char` array.
+pub const BLOCK_HEADER: usize = offset_after(&[PTR, SIZE_T], UCHAR.1);
 
 /// `sizeof(ATTRIBUTE_ID)` (`xmlparse.c` 359-364): two pointers, two
 /// `bool`s.
@@ -212,7 +213,7 @@ pub(crate) const fn parser_struct(ulong: Ty) -> Ty {
         PTR,                              // m_parseEndPtr
         SIZE_T,                           // m_partialTokenBytesBefore
         UCHAR,                            // m_reparseDeferralEnabled
-        INT,                              // m_lastBufferRequestSize
+        SIZE_T,                           // m_lastBufferRequestSize
         PTR,                              // m_dataBuf
         PTR,                              // m_dataBufEnd
         PTR,                              // m_startElementHandler
@@ -353,8 +354,9 @@ pub const ENTITY_STATS: usize = entity_stats(ULONG).0;
 /// `sizeof(DTD)` (`xmlparse.c` 404-432, with `XML_DTD`): four hash
 /// tables, two string pools, three `XML_Bool`s, `bool paramEntityRead`,
 /// the parameter entity table, `PREFIX defaultPrefix`, `bool in_eldecl`,
-/// the scaffold pointer, three `unsigned`, `int scaffLevel`, `int
-/// *scaffIndex`, `size_t scaffIndexSize`.
+/// the scaffold pointer, four `size_t` (`contentStringLen`, `scaffSize`,
+/// `scaffCount`, `scaffLevel`; `unsigned` and `int` before 2.11.0),
+/// `size_t *scaffIndex`, `size_t scaffIndexSize`.
 pub const DTD: usize = c_struct(&[
     HASH_TABLE,
     HASH_TABLE,
@@ -370,10 +372,10 @@ pub const DTD: usize = c_struct(&[
     c_struct(&[PTR, PTR]),
     BOOL,
     PTR,
-    UINT,
-    UINT,
-    UINT,
-    INT,
+    SIZE_T,
+    SIZE_T,
+    SIZE_T,
+    SIZE_T,
     PTR,
     SIZE_T,
 ])
@@ -431,9 +433,9 @@ mod tests {
         // DV-1, R1); the integration test compares every platform.
         assert_eq!(
             [TAG, BINDING, NAME_AND_DEFAULT_ATTRIBUTE, ELEMENT_TYPE, ENTITY, NS_ATT, BLOCK_HEADER],
-            [96, 56, 24, 88, 96, 24, 12]
+            [96, 56, 24, 88, 96, 24, 16]
         );
-        assert_eq!([PARSER, DTD, PARSER_M_POSITION], [1112, 368, 808]);
+        assert_eq!([PARSER, DTD, PARSER_M_POSITION], [1120, 384, 816]);
         assert_eq!(UNKNOWN_ENCODING, 2016);
     }
 
@@ -449,11 +451,12 @@ mod tests {
         // into the freed padding). The 2.9.0 values (1072 / 1104, tracker
         // 32 / 40) were measured with clang's MSVC target and confirmed
         // against MSVC by tests/tests/tracker_sizes.rs on CI; 2.10.0 adds
-        // one `size_t` to MALLOC_TRACKER (8 bytes on both), measured on
-        // 64-bit Linux and still to be confirmed on Windows CI.
-        assert_eq!(parser_struct((4, 4)).0, 1080);
-        assert_eq!(parser_struct((8, 8)).0, 1112);
-        assert_eq!(parser_m_position((4, 4)), 800);
+        // one `size_t` to MALLOC_TRACKER (8 bytes on both), and 2.11.0
+        // makes `m_lastBufferRequestSize` a `size_t` (8 more on both), and
+        // the Windows CI job compares the result with MSVC.
+        assert_eq!(parser_struct((4, 4)).0, 1088);
+        assert_eq!(parser_struct((8, 8)).0, 1120);
+        assert_eq!(parser_m_position((4, 4)), 808);
         assert_eq!(accounting((4, 4)).0, 32);
         assert_eq!(malloc_tracker((4, 4)).0, 40);
         assert_eq!(entity_stats((4, 4)).0, 16);

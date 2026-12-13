@@ -399,8 +399,8 @@ fn t3_final_call_after_an_error() {
         .collect();
     assert_eq!(
         positions,
-        [Some((1, 5, 5)), Some((1, 10, 5)), Some((1, 15, 5))],
-        "the column read after each repeated error advances as in C"
+        [Some((1, 5, 5)), Some((1, 5, 5)), Some((1, 5, 5))],
+        "the position read after each repeated error stays, as in C 2.11.0"
     );
 }
 
@@ -433,11 +433,13 @@ fn t3_deferred_call_after_an_error_is_ok() {
 /// above are C's and not the port's.
 #[test]
 fn oracle_error_positions_mode() {
-    // 1. Repeated reads after repeated errors: `XML_Parse` resets
-    //    `m_positionPtr` to the start of each call, and each read advances
-    //    the column from there to `m_eventPtr` again (xmlparse.c,
-    //    `XML_GetCurrentColumnNumber`), so the column grows by the error's
-    //    column at every read while the line and byte index stay.
+    // 1. Repeated reads after repeated errors. Before libexpat 2.11.0
+    //    `XML_Parse` reset `m_positionPtr` to the start of each call and
+    //    each read advanced the column from there to `m_eventPtr` again,
+    //    so the column grew by the error's column at every read. Since
+    //    2.11.0 an error in a call that parses in place moves `m_eventPtr`
+    //    and `m_positionPtr` into the parser's buffer, and later calls
+    //    leave them there: every read gives the same position.
     let doc = b"<a></b>";
     let ops = [parse(7, true), parse(0, true), parse(0, true)];
     let (calls, end) = c_run_error_positions(None, doc, &ops);
@@ -446,13 +448,12 @@ fn oracle_error_positions_mode() {
         calls,
         [
             ((0, mismatch), Some((1, 5, 5))),
-            ((0, mismatch), Some((1, 10, 5))),
-            ((0, mismatch), Some((1, 15, 5))),
+            ((0, mismatch), Some((1, 5, 5))),
+            ((0, mismatch), Some((1, 5, 5))),
         ]
     );
-    // The `end` read is one more read without a call in between: it moves
-    // nothing, because `m_positionPtr` already equals `m_eventPtr`.
-    assert_eq!(end, (1, 15, 5));
+    // The `end` read is one more read without a call in between.
+    assert_eq!(end, (1, 5, 5));
     // Without per-call reads, the single `end` read sees one advance.
     assert_eq!(c_run(doc, &ops).1, (1, 5, 5));
 

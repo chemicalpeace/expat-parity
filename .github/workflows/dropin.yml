@@ -2,7 +2,7 @@ name: drop-in library (release asset)
 
 # Builds the drop-in shared library of crates/expat-capi
 # (scripts/build-dropin.sh) from a release tag on Linux x86_64 and
-# aarch64, checks it with libexpat 2.10.0's own test suite
+# aarch64, checks it with libexpat 2.11.0's own test suite
 # (scripts/runtests-check.sh) and attaches an archive and its SHA-256 to
 # the GitHub release of that tag (D-068). Run by hand after a release.
 on:
@@ -36,7 +36,7 @@ jobs:
         with:
           ref: ${{ inputs.tag }}
       - run: rustup show active-toolchain
-      - name: libexpat 2.10.0 test suite against the drop-in library
+      - name: libexpat 2.11.0 test suite against the drop-in library
         run: scripts/runtests-check.sh
       - name: Build
         run: scripts/build-dropin.sh
@@ -51,7 +51,7 @@ jobs:
           cp LICENSE* "dist/$name/" 2>/dev/null || true
           cp crates/expat-oracle/vendor/expat/COPYING "dist/$name/COPYING.libexpat" 2>/dev/null || true
           {
-            echo "Drop-in replacement for libexpat 2.10.0 (soname libexpat.so.1),"
+            echo "Drop-in replacement for libexpat 2.11.0 (soname libexpat.so.1),"
             echo "built from ${TAG} of chemicalpeace/expat-parity (crates/expat-capi)."
             echo "Linux ${ARCH}, glibc $(ldd --version | head -1 | awk '{print $NF}') or later."
             echo

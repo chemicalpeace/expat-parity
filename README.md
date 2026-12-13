@@ -1,7 +1,7 @@
 # Expat-Parity
 
 A memory-safe Rust port of [libexpat](https://github.com/libexpat/libexpat)
-2.10.0, the stream-oriented XML parser, verified by differential testing and
+2.11.0, the stream-oriented XML parser, verified by differential testing and
 fuzzing against the vendored C reference. The crate is published as `expat`.
 
 > **Status: `0.1.0-beta.2`, experimental.** This is an early-use MVP: the
@@ -97,11 +97,11 @@ documents you do not trust.
 
 The `expat` crate on crates.io is the Rust API only. The repository also
 has `crates/expat-capi`, libexpat's C interface (`expat.h`) over the
-port, which builds as a drop-in replacement for libexpat 2.10.0 on Linux:
+port, which builds as a drop-in replacement for libexpat 2.11.0 on Linux:
 `scripts/build-dropin.sh` produces `libexpat.so.1` and the headers, and a
 program built against libexpat runs against it with `LD_LIBRARY_PATH`.
-libexpat 2.10.0's own test suite (`tests/runtests`) passes against it
-except 12 tests that call libexpat internals rather than `expat.h`
+libexpat 2.11.0's own test suite (`tests/runtests`) passes against it
+except 13 tests that call libexpat internals rather than `expat.h`
 (`scripts/runtests-check.sh`, D-060). From 0.1.0-beta.2, prebuilt
 archives for Linux x86_64 and aarch64 are attached to the GitHub
 releases (D-068). The C interface is not published as a crate.
@@ -149,16 +149,16 @@ What `0.1.0-beta.2` does not do, or does differently from libexpat:
   Without it the parser behaves as libexpat does when no
   `XML_SetExternalEntityRefHandler` is set. `Handler::not_standalone` is
   `XML_SetNotStandaloneHandler`.
-- **Amplification limits** start at libexpat 2.10.0's defaults and are set
+- **Amplification limits** start at libexpat 2.11.0's defaults and are set
   as in libexpat (`Parser::set_billion_laughs_maximum_amplification` and
   the other setters, or `Stopper` from inside a handler, which takes
   effect from the next token). The parser counts its allocations as
   libexpat does and refuses with `ErrorCode::NoMemory` or
   `ErrorCode::AmplificationLimitBreach` where libexpat does; this is
   checked in the differential tests, but not in production use.
-- **Unfixed upstream security issues.** This crate follows libexpat 2.10.0
-  (including its fix for the billion-laughs variants of CVE-2026-115506),
-  and libexpat 2.10.0 still has security issues that upstream lists as
+- **Unfixed upstream security issues.** This crate follows libexpat 2.11.0
+  (including its fixes for CVE-2026-115506, CVE-2026-124317 and
+  CVE-2026-134703), and libexpat 2.11.0 still has security issues that upstream lists as
   unfixed and whose details are not public
   ([libexpat#1160](https://github.com/libexpat/libexpat/issues/1160)). One of
   them, CVE-2025-66382
@@ -182,14 +182,13 @@ What `0.1.0-beta.2` does not do, or does differently from libexpat:
 - **Performance** was measured on one aarch64 Linux VM and once on a
   GitHub-hosted x86_64 Linux runner: the port reached 0.68x-1.24x and
   0.54x-0.99x of libexpat 2.10.0 built with clang `-O2`, slowest on UTF-16
-  input (`docs/REPORT.md`, "Benchmarks"). macOS and Windows are not
+  input (`docs/REPORT.md`, "Benchmarks"); not measured again against
+  2.11.0. macOS and Windows are not
   measured.
-- **Names** follow libexpat: the XML 1.0 Fourth Edition character
-  classes, within the Basic Multilingual Plane. `Parser::set_fifth_edition_names`
-  switches to the Fifth Edition rules, which also accept letters added to
-  Unicode later and characters outside the BMP. This option is not part of
-  libexpat, is off by default and is not available through the C interface
-  (D-064).
+- **Names** follow libexpat 2.11.0: the XML 1.0 Fifth Edition rules,
+  including characters outside the Basic Multilingual Plane. The earlier
+  option `Parser::set_fifth_edition_names` (D-064) is deprecated and no
+  longer changes anything (D-069).
 - **MSRV:** Rust 1.99 (edition 2024).
 
 These are deferred, with no commitment to implement them.

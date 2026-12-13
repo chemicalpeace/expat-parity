@@ -20,6 +20,7 @@
 #define XML_FreeContentModel oracle_p_XML_FreeContentModel
 #define XML_GetBase oracle_p_XML_GetBase
 #define XML_GetBuffer oracle_p_XML_GetBuffer
+#define XML_GetBuffer64 oracle_p_XML_GetBuffer64
 #define XML_GetCurrentByteCount oracle_p_XML_GetCurrentByteCount
 #define XML_GetCurrentByteCount64 oracle_p_XML_GetCurrentByteCount64
 #define XML_GetCurrentByteIndex oracle_p_XML_GetCurrentByteIndex
@@ -42,7 +43,9 @@
 #define XML_MemMalloc oracle_p_XML_MemMalloc
 #define XML_MemRealloc oracle_p_XML_MemRealloc
 #define XML_Parse oracle_p_XML_Parse
+#define XML_Parse64 oracle_p_XML_Parse64
 #define XML_ParseBuffer oracle_p_XML_ParseBuffer
+#define XML_ParseBuffer64 oracle_p_XML_ParseBuffer64
 #define XML_ParserCreate oracle_p_XML_ParserCreate
 #define XML_ParserCreateNS oracle_p_XML_ParserCreateNS
 #define XML_ParserCreate_MM oracle_p_XML_ParserCreate_MM
@@ -704,7 +707,7 @@ oracle_core_run(const unsigned char *prog, size_t len, unsigned char **out,
 }
 
 size_t
-oracle_pool_bytes_to_allocate_for(int block_size) {
+oracle_pool_bytes_to_allocate_for(size_t block_size) {
   return poolBytesToAllocateFor(block_size);
 }
 
@@ -793,7 +796,7 @@ oracle_buffer_run(const unsigned char *doc, size_t len, const int *ops,
         st = XML_ParseBuffer(p, n, fin);
       }
     }
-    ob_printf(&o, "%d %d %ld %ld %ld %zu %d %llu %ld %ld %ld\n", (int)st,
+    ob_printf(&o, "%d %d %ld %ld %ld %zu %zu %llu %ld %ld %ld\n", (int)st,
               (int)XML_GetErrorCode(p), buf_off(p, p->m_bufferPtr),
               buf_off(p, p->m_bufferEnd), buf_off(p, p->m_bufferLim),
               p->m_partialTokenBytesBefore, p->m_lastBufferRequestSize,
@@ -858,7 +861,7 @@ oracle_c_sizes(size_t *out, size_t n) {
       sizeof(ATTRIBUTE),
       sizeof(NAMED *),
       sizeof(size_t) + EXPAT_MALLOC_PADDING,
-      sizeof(int),
+      sizeof(*((DTD *)NULL)->scaffIndex),
       sizeof(struct XML_ParserStruct),
       sizeof(DTD),
       offsetof(struct XML_ParserStruct, m_position),

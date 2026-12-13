@@ -370,12 +370,12 @@ fn error_strings_and_version() {
             assert_eq!(text(XML_ErrorString(error(c))), c.description());
         }
     }
-    assert_eq!(text(XML_ExpatVersion()), "expat_2.10.0");
+    assert_eq!(text(XML_ExpatVersion()), "expat_2.11.0");
     assert_eq!(
         XML_ExpatVersionInfo(),
         XML_Expat_Version {
             major: 2,
-            minor: 10,
+            minor: 11,
             micro: 0
         }
     );
@@ -493,14 +493,17 @@ fn input_context_and_byte_count_between_calls() {
     assert!(before.is_null());
     assert_eq!((offset, size), (-7, -7));
     assert_eq!(parse(p, b"<a><b", false), XML_STATUS_OK);
+    // Since libexpat 2.11.0 the input context is only given inside a
+    // handler: `NULL` between calls, with `offset` and `size` untouched.
     // SAFETY: as above.
     let buf = unsafe { XML_GetInputContext(p, &mut offset, &mut size) };
-    assert!(!buf.is_null());
-    let len = usize::try_from(size).unwrap();
-    // SAFETY: libexpat's contract: `size` bytes from `buf` are readable
-    // until the parser next reads input.
-    let bytes = unsafe { std::slice::from_raw_parts(buf.cast::<u8>(), len) };
-    assert_eq!(&bytes[usize::try_from(offset).unwrap()..], b"<b");
+    assert!(buf.is_null());
+    assert_eq!((offset, size), (-7, -7));
+    let (mut offset64, mut size64) = (-7i64, 7u64);
+    // SAFETY: as above.
+    let buf = unsafe { XML_GetInputContext64(p, &mut offset64, &mut size64) };
+    assert!(buf.is_null());
+    assert_eq!((offset64, size64), (-7, 7));
     // SAFETY: `p` is live.
     unsafe {
         assert_eq!(XML_GetIdAttributeIndex(p), -1);
@@ -567,4 +570,28 @@ fn unknown_encodings_through_the_c_functions() {
     unsafe { XML_ParserFree(p) };
     assert_eq!(RELEASED.load(Ordering::SeqCst), 3);
     assert_eq!(log.lines, ["chars \u{101}"]);
+}
+
+/// `XML_ParserReset` keeps the input buffer, as libexpat's `parserInit`
+/// does: a pointer from `XML_GetBuffer64` before the reset still points
+/// into it, and `XML_ParseBuffer64` may follow without a new request
+/// (libexpat 2.11.0's `test_parsebuffer64`).
+#[test]
+fn reset_keeps_the_input_buffer() {
+    let doc = b"<hello>world!</hello>";
+    // SAFETY: plain creation; the parser is freed at the end, and the
+    // buffer is written only within the `doc.len()` bytes requested.
+    unsafe {
+        let p = XML_ParserCreate(std::ptr::null());
+        let buf = XML_GetBuffer64(p, doc.len()).cast::<u8>();
+        assert!(!buf.is_null());
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buf, doc.len());
+        assert_eq!(XML_ParseBuffer64(p, doc.len(), 1), XML_STATUS_OK);
+        assert_eq!(XML_ParserReset(p, std::ptr::null()), 1);
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buf, doc.len());
+        assert_eq!(XML_ParseBuffer64(p, 0, 0), XML_STATUS_OK);
+        assert_eq!(XML_ParseBuffer64(p, doc.len(), 0), XML_STATUS_OK);
+        assert_eq!(XML_ParseBuffer64(p, 0, 1), XML_STATUS_OK);
+        XML_ParserFree(p);
+    }
 }

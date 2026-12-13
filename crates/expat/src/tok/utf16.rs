@@ -109,14 +109,21 @@ impl Encoding for Utf16 {
             .is_some_and(naming::ucs2_is_name_start)
     }
 
-    /// `IS_NAME_CHAR` is `0` for UTF-16: characters outside the BMP never
-    /// occur in names.
-    fn is_name_char(&self, _buf: &[u8], _p: usize, _n: usize) -> bool {
-        false
+    /// `LITTLE2_IS_NAME_CHAR`/`BIG2_IS_NAME_CHAR` (libexpat 2.11.0): the
+    /// same test as [`Self::is_nmstrt_char`].
+    fn is_name_char(&self, buf: &[u8], p: usize, n: usize) -> bool {
+        self.is_nmstrt_char(buf, p, n)
     }
 
-    fn is_nmstrt_char(&self, _buf: &[u8], _p: usize, _n: usize) -> bool {
-        false
+    /// `LITTLE2_IS_NMSTRT_CHAR`/`BIG2_IS_NMSTRT_CHAR` (libexpat 2.11.0): a
+    /// surrogate pair whose code point lies in U+10000..=U+EFFFF. Only
+    /// called for `n == 4`, after the pair passed `is_invalid_char`.
+    fn is_nmstrt_char(&self, buf: &[u8], p: usize, n: usize) -> bool {
+        n == 4
+            && match (self.code_unit(buf, p), p.checked_add(2).and_then(|q| self.code_unit(buf, q))) {
+                (Some(high), Some(low)) => naming::utf16_pair_is_name_start(high, low),
+                _ => false,
+            }
     }
 
     /// `LITTLE2_IS_INVALID_CHAR`/`BIG2_IS_INVALID_CHAR`: a surrogate pair is

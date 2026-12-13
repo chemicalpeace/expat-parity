@@ -221,6 +221,12 @@ trace, see section 5) are in
 `docs/evidence/ext-entity-encoding/matrix.tsv` (parent NULL rows and the
 configuration rows; regenerate all with
 `EXT_ENC_MATRIX=<file> cargo test -p expat-difftest --test ext_encoding_diff matrix_dump`).
+The cells and the evidence file were regenerated with libexpat 2.11.0
+(D-069): in context V, eight cells changed, because a child's first
+`XML_Parse` call now parses in place and reports the position where it
+stopped (and `u8-misplaced-decl` with `UTF-16LE` now completes); Rust
+and C are still equal in every row. The source line numbers cited in
+this document are 2.9.0's.
 
 #### G — general entity in content (context string, content state)
 
@@ -320,10 +326,10 @@ configuration rows; regenerate all with
 
 | body | NULL | `UTF-8` | `utf-8` | `ISO-8859-1` | `US-ASCII` | `UTF-16` | `UTF-16LE` | `UTF-16BE` | `x-unknown-enc` | `""` |
 |---|---|---|---|---|---|---|---|---|---|---|
-| `u8` | ok | ok | ok | 4@1:0 | 4@1:0 | 4@1:1 | 4@1:0 | 4@1:1 | 18@1:0 | 18@1:0 |
+| `u8` | ok | ok | ok | 4@1:0 | 4@1:0 | 4@1:1 | 4@1:1 | 4@1:1 | 18@1:0 | 18@1:0 |
 | `u8-bom` | ok | ok | ok | ok | ok | ok | ok | ok | 18@1:0 | 18@1:0 |
-| `u8-decl8` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
-| `u8-decl8-lower` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
+| `u8-decl8` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:13 | 4@1:0 | 4@1:13 | 18@1:0 | 18@1:0 |
+| `u8-decl8-lower` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:13 | 4@1:0 | 4@1:13 | 18@1:0 | 18@1:0 |
 | `u8-bom-decl8` | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 18@1:0 | 18@1:0 |
 | `u8-ver8` | ok | ok | ok | 4@1:0 | 4@1:0 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
 | `u8-veronly` | ok | ok | ok | 4@1:0 | 4@1:0 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
@@ -333,7 +339,7 @@ configuration rows; regenerate all with
 | `u8-bom-decl16le` | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 18@1:0 | 18@1:0 |
 | `u8-bom-decllat` | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 30@1:7 | 18@1:0 | 18@1:0 |
 | `u8-declascii` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
-| `u8-declunknown` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
+| `u8-declunknown` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:17 | 4@1:0 | 4@1:17 | 18@1:0 | 18@1:0 |
 | `u8-declempty` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
 | `lat-decllat` | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 30@1:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
 | `lat-nodecl` | 6@1:0 | 6@1:0 | 6@1:0 | ok | 4@1:0 | 4@1:0 | ok | 4@1:0 | 18@1:0 | 18@1:0 |
@@ -356,7 +362,7 @@ configuration rows; regenerate all with
 | `u8-bom-only` | ok | ok | ok | ok | ok | ok | ok | ok | 18@1:0 | 18@1:0 |
 | `le-bom-only` | ok | ok | ok | ok | ok | ok | ok | ok | 18@1:0 | 18@1:0 |
 | `le-bom-odd` | 4@1:3 | 4@1:3 | 4@1:3 | 4@1:3 | 4@1:3 | 4@1:3 | 4@1:3 | 4@1:3 | 18@1:0 | 18@1:0 |
-| `u8-misplaced-decl` | 30@2:6 | 30@2:6 | 30@2:6 | 30@2:6 | 30@2:6 | 4@1:0 | 4@1:0 | 4@1:0 | 18@1:0 | 18@1:0 |
+| `u8-misplaced-decl` | 30@2:6 | 30@2:6 | 30@2:6 | 30@2:6 | 30@2:6 | 4@1:0 | ok | 4@1:0 | 18@1:0 | 18@1:0 |
 | `le-nobom-textfirst` | ok | ok | ok | ok | ok | ok | ok | ok | 18@1:0 | 18@1:0 |
 | `be-nobom-textfirst` | ok | ok | ok | ok | ok | ok | ok | ok | 18@1:0 | 18@1:0 |
 | `u8-bom-then-le` | 4@1:1 | 4@1:1 | 4@1:1 | 4@1:1 | 4@1:1 | 4@1:1 | 4@1:1 | 4@1:1 | 18@1:0 | 18@1:0 |

@@ -600,13 +600,10 @@ pub fn builtin_of_known(k: Known) -> Builtin {
 /// `XML_GetCurrentColumnNumber` report, and `bad` is the byte index for a
 /// document parsed from offset 0).
 ///
-/// With an unknown encoding C's `toAscii` hands the converter a multi-byte
-/// sequence that starts before `end` and may extend past the token
-/// (Q-5); [`c::parse_xml_decl`] runs C on `buf` followed by 8 bytes of
-/// `>`, so the port is given the same bytes. Where those bytes are past
-/// the real buffer C would read outside it and the port stops instead
-/// (Q-5, docs/DIVERGENCES.md); that case is pinned by
-/// `tests/tests/xmldecl_unknown_diff.rs`, not compared here.
+/// [`c::parse_xml_decl`] runs C on `buf` followed by 8 bytes of `>`, so
+/// the port is given the same bytes. Before libexpat 2.11.0 C's `toAscii`
+/// could read a sequence extending past `end` (Q-5, docs/DIVERGENCES.md);
+/// since 2.11.0 neither side reads past `end`.
 pub fn check_xml_decl<S: Subject>(s: &S, ns: bool, gte: bool, buf: &[u8], ptr: usize, end: usize) {
     let mut padded = buf.to_vec();
     padded.extend([b'>'; 8]);

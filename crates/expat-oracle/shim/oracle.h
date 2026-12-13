@@ -28,7 +28,9 @@ enum {
   ORACLE_PRED_IS_NMSTRT3 = 3,
   ORACLE_PRED_IS_INVALID2 = 4,
   ORACLE_PRED_IS_INVALID3 = 5,
-  ORACLE_PRED_IS_INVALID4 = 6
+  ORACLE_PRED_IS_INVALID4 = 6,
+  ORACLE_PRED_IS_NAME4 = 7,
+  ORACLE_PRED_IS_NMSTRT4 = 8
 };
 
 /* Handler mask bits (oracle_options.handler_mask): which of the shim's
@@ -141,6 +143,7 @@ struct oracle_options {
 int oracle_type_table(int id, unsigned char out[256]);
 int oracle_ucs2_naming(int which, unsigned int hi, unsigned int lo);
 int oracle_utf8_predicate(int pred, const unsigned char *p, size_t len);
+int oracle_utf16_pair_naming(int big, int which, const unsigned char p[4]);
 int oracle_utf8_encode(int c, unsigned char out[4]);
 int oracle_utf16_encode(int c, unsigned short out[2]);
 /* SipHash-2-4 from siphash.h; data is fed to sip24_update in pieces of
@@ -296,7 +299,7 @@ int oracle_buffer_run(const unsigned char *doc, size_t len, const int *ops,
 int oracle_core_run(const unsigned char *prog, size_t len, unsigned char **out,
                     size_t *out_len);
 /* poolBytesToAllocateFor and offsetof(BLOCK, s). */
-size_t oracle_pool_bytes_to_allocate_for(int block_size);
+size_t oracle_pool_bytes_to_allocate_for(size_t block_size);
 size_t oracle_block_header_size(void);
 /* hash() of xmlparse.c for a parser with this 16-byte salt; *ulong_bits is
  * the width of the C `unsigned long` result. */

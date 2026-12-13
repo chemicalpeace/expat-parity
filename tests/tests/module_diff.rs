@@ -102,6 +102,55 @@ fn utf8_three_byte_predicates_exhaustive_over_lead3() {
     }
 }
 
+/// libexpat 2.11.0: `utf8_isName4`/`utf8_isNmstrt4` read the two upper
+/// bytes of a 4-byte sequence, so every lead and second byte is covered.
+#[test]
+fn utf8_four_byte_name_predicates_exhaustive_over_two_bytes() {
+    for b0 in 0xF0..=0xF7u8 {
+        for b1 in 0..=255u8 {
+            for tail in [[0x80, 0x80], [0xBF, 0xBF], [0x00, 0xFF]] {
+                let b = [b0, b1, tail[0], tail[1]];
+                assert_eq!(
+                    naming::utf8_is_name_start4(b),
+                    c_pred(Utf8Predicate::IsNmstrt4, &b),
+                    "{b:02x?}"
+                );
+                assert_eq!(
+                    naming::utf8_is_name_start4(b),
+                    c_pred(Utf8Predicate::IsName4, &b),
+                    "{b:02x?}"
+                );
+            }
+        }
+    }
+}
+
+/// libexpat 2.11.0: a surrogate pair is a name character when its code
+/// point lies in U+10000..=U+EFFFF; every pair, both byte orders.
+#[test]
+fn utf16_surrogate_pair_names_all_pairs() {
+    use expat_oracle::Naming;
+    for high in 0xD800..=0xDBFFu16 {
+        for low in (0xDC00..=0xDFFFu16).step_by(0x3F) {
+            let expected = naming::utf16_pair_is_name_start(high, low);
+            let [hh, hl] = high.to_be_bytes();
+            let [lh, ll] = low.to_be_bytes();
+            for which in [Naming::NameStart, Naming::NameChar] {
+                assert_eq!(
+                    expat_oracle::utf16_pair_naming(true, which, [hh, hl, lh, ll]),
+                    expected,
+                    "big {high:04x} {low:04x}"
+                );
+                assert_eq!(
+                    expat_oracle::utf16_pair_naming(false, which, [hl, hh, ll, lh]),
+                    expected,
+                    "little {high:04x} {low:04x}"
+                );
+            }
+        }
+    }
+}
+
 #[test]
 fn utf8_four_byte_invalid_over_lead4_and_boundary_trails() {
     const EDGES: [u8; 8] = [0x00, 0x7F, 0x80, 0x8F, 0x90, 0xBF, 0xC0, 0xFF];

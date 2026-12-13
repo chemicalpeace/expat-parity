@@ -2,12 +2,14 @@
 //! (module 13, slice 1, D-047).
 //!
 //! The library exports the functions below under their libexpat names, so
-//! a C program written against the vendored `expat.h` (libexpat 2.10.0,
+//! a C program written against the vendored `expat.h` (libexpat 2.11.0,
 //! `XML_Char` = `char`, UTF-8 output) can link against it instead of
 //! libexpat. It covers parser creation (`XML_ParserCreate`,
 //! `XML_ParserCreateNS`, `XML_ParserCreate_MM`), reset and release, user
 //! data, the handlers of [`expat::Events`], `XML_Parse`, `XML_GetBuffer`
-//! and `XML_ParseBuffer` (D-049), `XML_StopParser` and `XML_ResumeParser`
+//! and `XML_ParseBuffer` (D-049) and their 64-bit forms of libexpat 2.11.0
+//! (`XML_Parse64`, `XML_GetBuffer64`, `XML_ParseBuffer64`),
+//! `XML_StopParser` and `XML_ResumeParser`
 //! (D-050), `XML_SetDefaultHandler` and `XML_SetDefaultHandlerExpand`
 //! (D-051), `XML_DefaultCurrent` (D-052), the declaration handlers,
 //! `XML_FreeContentModel`, `XML_SetBase` and `XML_GetBase` (D-053), the
@@ -43,12 +45,12 @@
 //! - `XML_GetSpecifiedAttributeCount` and `XML_GetIdAttributeIndex` are
 //!   updated only while a start element handler is set, which is where
 //!   libexpat documents their use. Before the first start tag, and after
-//!   `XML_ParserReset`, `XML_GetIdAttributeIndex` returns -1; libexpat
-//!   2.10.0 leaves the value uninitialised there (D-056).
+//!   `XML_ParserReset`, `XML_GetIdAttributeIndex` returns -1, as libexpat
+//!   does since 2.11.0 (2.10.0 left the value uninitialised there, D-056).
 //! - `XML_Parse`, `XML_ParseBuffer`, `XML_GetBuffer`, `XML_ResumeParser`,
 //!   `XML_ParserReset` and `XML_ParserFree` called from inside a handler
 //!   do nothing (`XML_STATUS_ERROR`, `XML_FALSE` or `NULL`, without an
-//!   error code), as in libexpat 2.10.0.
+//!   error code), as in libexpat.
 //! - `XML_DefaultCurrent` works only if a default handler was set when
 //!   `XML_Parse` started. Inside the default handler it calls, for an
 //!   event of a document not in UTF-8 whose text takes more than one
@@ -1051,15 +1053,17 @@ impl Handler for Dispatch<'_> {
     }
 
     fn character_data(&mut self, data: &[u8]) {
-        if let Some(h) = self.state.character_data.get() {
-            pieces(h, self.state.handler_arg.get(), data);
-        }
+        let state = self.state;
+        pieces(
+            || state.character_data.get(),
+            || state.handler_arg.get(),
+            data,
+        );
     }
 
     fn default_data(&mut self, data: &[u8]) {
-        if let Some(h) = self.state.default.get() {
-            pieces(h, self.state.handler_arg.get(), data);
-        }
+        let state = self.state;
+        pieces(|| state.default.get(), || state.handler_arg.get(), data);
     }
 
     fn event_text(&mut self, parts: &[&[u8]]) {
@@ -1325,27 +1329,32 @@ impl Handler for Dispatch<'_> {
 }
 
 /// Calls a handler that takes a length (`XML_CharacterDataHandler`,
-/// `XML_DefaultHandler`) with `data`. `XML_Parse` takes an `int` length,
-/// so a piece never exceeds it; the split only keeps the conversion total.
-/// Empty text is passed as one call with length 0, as libexpat does.
+/// `XML_DefaultHandler`) with `data`, in pieces of at most `INT_MAX` bytes
+/// (`reportCharacterData` and `callDefaultHandler` of libexpat 2.11.0).
+/// The handler and its argument are read again before each piece, so a
+/// handler that clears itself receives no further piece. Empty text is
+/// passed as one call with length 0, as libexpat does.
 fn pieces(
-    h: unsafe extern "C" fn(*mut c_void, *const XML_Char, c_int),
-    arg: *mut c_void,
+    handler: impl Fn() -> Option<unsafe extern "C" fn(*mut c_void, *const XML_Char, c_int)>,
+    arg: impl Fn() -> *mut c_void,
     data: &[u8],
 ) {
     let max = usize::try_from(c_int::MAX).unwrap_or(usize::MAX);
-    let empty: [&[u8]; 1] = [data];
-    let chunks: Box<dyn Iterator<Item = &[u8]>> = if data.is_empty() {
-        Box::new(empty.into_iter())
-    } else {
-        Box::new(data.chunks(max))
-    };
-    for piece in chunks {
+    let mut rest = data;
+    loop {
+        let Some(h) = handler() else {
+            return;
+        };
+        let (piece, tail) = rest.split_at(rest.len().min(max));
         let len = c_int::try_from(piece.len()).unwrap_or(c_int::MAX);
         // SAFETY: `h` is a handler the program set; `piece` is valid for
         // `len` bytes for the call (this text is not NUL-terminated in
         // libexpat either).
-        unsafe { h(arg, piece.as_ptr().cast(), len) };
+        unsafe { h(arg(), piece.as_ptr().cast(), len) };
+        if tail.is_empty() {
+            return;
+        }
+        rest = tail;
     }
 }
 
@@ -2007,17 +2016,21 @@ pub unsafe extern "C" fn XML_DefaultCurrent(parser: XML_Parser) {
     if !s.busy.get() {
         return;
     }
-    let Some(h) = s.default.get() else {
+    if s.default.get().is_none() {
         return;
-    };
+    }
     // A copy, so that the handler may call this function again.
     let (text, ends) = s.current.borrow().clone();
     s.stopper.mark_default_current();
     let mut from = 0;
     for end in ends {
+        // libexpat 2.11.0 stops converting once the handler is cleared.
+        if s.default.get().is_none() {
+            return;
+        }
         pieces(
-            h,
-            s.handler_arg.get(),
+            || s.default.get(),
+            || s.handler_arg.get(),
             text.get(from..end).unwrap_or_default(),
         );
         from = end;
@@ -2078,8 +2091,8 @@ pub unsafe extern "C" fn XML_SetNamespaceDeclHandler(
     }
 }
 
-/// `XML_Parse`: parses `len` bytes at `s`; `is_final` non-zero marks the
-/// last piece.
+/// `XML_Parse`: [`XML_Parse64`] for an `int` length; a negative `len`
+/// fails with `XML_ERROR_INVALID_ARGUMENT`.
 ///
 /// # Safety
 ///
@@ -2103,15 +2116,42 @@ pub unsafe extern "C" fn XML_Parse(
         state.error_code.set(error(ErrorCode::InvalidArgument));
         return XML_STATUS_ERROR;
     };
-    let data: &[u8] = if n == 0 {
-        &[]
-    } else if s.is_null() {
-        state.error_code.set(error(ErrorCode::InvalidArgument));
+    // SAFETY: forwarded from this function's contract.
+    unsafe { XML_Parse64(parser, s, n, XML_Bool::from(is_final != 0)) }
+}
+
+/// `XML_Parse64`: parses `len` bytes at `s`; `is_final` non-zero marks the
+/// last piece. `s` may be `NULL` only with `len` 0
+/// (`XML_ERROR_INVALID_ARGUMENT` otherwise).
+///
+/// # Safety
+///
+/// `parser` is `NULL` or a live handle; `s` points to `len` readable bytes
+/// (or is `NULL` with `len` 0).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn XML_Parse64(
+    parser: XML_Parser,
+    s: *const c_char,
+    len: usize,
+    is_final: XML_Bool,
+) -> XML_Status {
+    // SAFETY: forwarded from this function's contract.
+    let Some(state) = (unsafe { state(parser) }) else {
         return XML_STATUS_ERROR;
+    };
+    if state.busy.get() {
+        return XML_STATUS_ERROR;
+    }
+    let data: &[u8] = if s.is_null() {
+        if len != 0 {
+            state.error_code.set(error(ErrorCode::InvalidArgument));
+            return XML_STATUS_ERROR;
+        }
+        &[]
     } else {
         // SAFETY: `s` is non-NULL and points to `len` readable bytes by the
         // caller's contract; the bytes are not modified during the call.
-        unsafe { std::slice::from_raw_parts(s.cast::<u8>(), n) }
+        unsafe { std::slice::from_raw_parts(s.cast::<u8>(), len) }
     };
     run(state, |parser, dispatch, events| {
         parser.parse_with_events(dispatch, events, data, is_final != 0)
@@ -2202,10 +2242,8 @@ pub unsafe extern "C" fn XML_ResumeParser(parser: XML_Parser) -> XML_Status {
     })
 }
 
-/// `XML_GetBuffer`: space for `len` bytes of input in the parser's buffer,
-/// to be filled and then parsed with `XML_ParseBuffer`, or `NULL` with the
-/// error code set (`XML_ERROR_NO_MEMORY` for a negative `len`). The space
-/// is valid until the next call on the parser.
+/// `XML_GetBuffer`: [`XML_GetBuffer64`] for an `int` length; a negative
+/// `len` fails with `XML_ERROR_NO_MEMORY`.
 ///
 /// # Safety
 ///
@@ -2216,10 +2254,33 @@ pub unsafe extern "C" fn XML_GetBuffer(parser: XML_Parser, len: c_int) -> *mut c
     let Some(state) = (unsafe { state(parser) }) else {
         return std::ptr::null_mut();
     };
-    // A negative `len` becomes a length the parser refuses with
-    // `XML_ERROR_NO_MEMORY`, as libexpat refuses it.
-    let n = usize::try_from(len).unwrap_or(usize::MAX);
-    let got = state.with_parser(|p| match p.buffer(n) {
+    // Called from inside a handler: refused without an error code.
+    if state.busy.get() {
+        return std::ptr::null_mut();
+    }
+    let Ok(n) = usize::try_from(len) else {
+        state.error_code.set(error(ErrorCode::NoMemory));
+        return std::ptr::null_mut();
+    };
+    // SAFETY: forwarded from this function's contract.
+    unsafe { XML_GetBuffer64(parser, n) }
+}
+
+/// `XML_GetBuffer64`: space for `len` bytes of input in the parser's
+/// buffer, to be filled and then parsed with `XML_ParseBuffer64` (or
+/// `XML_ParseBuffer`), or `NULL` with the error code set. The space is
+/// valid until the next call on the parser.
+///
+/// # Safety
+///
+/// `parser` is `NULL` or a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn XML_GetBuffer64(parser: XML_Parser, len: usize) -> *mut c_void {
+    // SAFETY: forwarded from this function's contract.
+    let Some(state) = (unsafe { state(parser) }) else {
+        return std::ptr::null_mut();
+    };
+    let got = state.with_parser(|p| match p.buffer(len) {
         Ok(space) => Ok(space.as_mut_ptr()),
         Err(e) => Err(e.code()),
     });
@@ -2230,13 +2291,13 @@ pub unsafe extern "C" fn XML_GetBuffer(parser: XML_Parser, len: c_int) -> *mut c
             std::ptr::null_mut()
         }
         // Called from inside a handler: refused without an error code, as
-        // in libexpat 2.10.0.
+        // in libexpat.
         None => std::ptr::null_mut(),
     }
 }
 
-/// `XML_ParseBuffer`: parses the first `len` bytes written into the space
-/// `XML_GetBuffer` returned; `is_final` non-zero marks the last piece.
+/// `XML_ParseBuffer`: [`XML_ParseBuffer64`] for an `int` length; a
+/// negative `len` fails with `XML_ERROR_INVALID_ARGUMENT`.
 ///
 /// # Safety
 ///
@@ -2254,11 +2315,36 @@ pub unsafe extern "C" fn XML_ParseBuffer(
     if state.busy.get() {
         return XML_STATUS_ERROR;
     }
-    // A negative `len` becomes a length the parser refuses with
-    // `XML_ERROR_INVALID_ARGUMENT`, as libexpat refuses it.
-    let n = usize::try_from(len).unwrap_or(usize::MAX);
+    let Ok(n) = usize::try_from(len) else {
+        state.error_code.set(error(ErrorCode::InvalidArgument));
+        return XML_STATUS_ERROR;
+    };
+    // SAFETY: forwarded from this function's contract.
+    unsafe { XML_ParseBuffer64(parser, n, XML_Bool::from(is_final != 0)) }
+}
+
+/// `XML_ParseBuffer64`: parses the first `len` bytes written into the
+/// space `XML_GetBuffer64` returned; `is_final` non-zero marks the last
+/// piece.
+///
+/// # Safety
+///
+/// `parser` is `NULL` or a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn XML_ParseBuffer64(
+    parser: XML_Parser,
+    len: usize,
+    is_final: XML_Bool,
+) -> XML_Status {
+    // SAFETY: forwarded from this function's contract.
+    let Some(state) = (unsafe { state(parser) }) else {
+        return XML_STATUS_ERROR;
+    };
+    if state.busy.get() {
+        return XML_STATUS_ERROR;
+    }
     run(state, |parser, dispatch, events| {
-        parser.parse_buffer_with_events(dispatch, events, n, is_final != 0)
+        parser.parse_buffer_with_events(dispatch, events, len, is_final != 0)
     })
 }
 
@@ -2437,12 +2523,12 @@ pub unsafe extern "C" fn XML_GetCurrentByteCount(parser: XML_Parser) -> c_int {
     r
 }
 
-/// `XML_GetInputContext64`: the parser's input buffer, with the offset of
-/// the current event in it and the length of the input it holds, or
-/// `NULL` (leaving `offset` and `size` as they are) when there is no
-/// current event; `NULL` for a `NULL` parser. The bytes are valid until
-/// the parser next reads input or is freed (inside a handler, until the
-/// handler returns).
+/// `XML_GetInputContext64`: inside a handler, the parser's input buffer,
+/// with the offset of the current event in it and the length of the input
+/// it holds, or `NULL` (leaving `offset` and `size` as they are) when
+/// there is no current event. Outside a handler, and for a `NULL` parser,
+/// `NULL` (libexpat 2.11.0). The bytes are valid until the handler
+/// returns.
 ///
 /// # Safety
 ///
@@ -2458,13 +2544,15 @@ pub unsafe extern "C" fn XML_GetInputContext64(
     let Some(s) = (unsafe { state(parser) }) else {
         return std::ptr::null();
     };
-    let context = s.position(
-        |p| p.input_context().map(|(b, o)| (b.as_ptr(), b.len(), o)),
-        |_| {
-            let (ptr, len, offset, _) = s.event_input.get();
-            offset.map(|o| (ptr, len, o))
-        },
-    );
+    // Since libexpat 2.11.0 the input context is only given inside a
+    // handler.
+    if !s.busy.get() {
+        return std::ptr::null();
+    }
+    let context = {
+        let (ptr, len, offset, _) = s.event_input.get();
+        offset.map(|o| (ptr, len, o))
+    };
     let Some((ptr, len, at)) = context else {
         return std::ptr::null();
     };
@@ -2513,11 +2601,11 @@ pub unsafe extern "C" fn XML_GetInputContext(
     buffer
 }
 
-/// `XML_ExpatVersion`: `"expat_2.10.0"`, the libexpat version this crate
+/// `XML_ExpatVersion`: `"expat_2.11.0"`, the libexpat version this crate
 /// follows.
 #[unsafe(no_mangle)]
 pub extern "C" fn XML_ExpatVersion() -> *const XML_Char {
-    c"expat_2.10.0".as_ptr()
+    c"expat_2.11.0".as_ptr()
 }
 
 /// `XML_ExpatVersionInfo`.
@@ -2525,7 +2613,7 @@ pub extern "C" fn XML_ExpatVersion() -> *const XML_Char {
 pub extern "C" fn XML_ExpatVersionInfo() -> XML_Expat_Version {
     XML_Expat_Version {
         major: 2,
-        minor: 10,
+        minor: 11,
         micro: 0,
     }
 }
@@ -3240,7 +3328,7 @@ static FEATURES: Features = Features([
     },
 ]);
 
-/// `XML_GetFeatureList`: the features of libexpat 2.10.0 built with
+/// `XML_GetFeatureList`: the features of libexpat 2.11.0 built with
 /// `XML_DTD`, `XML_NS`, `XML_GE` and `XML_CONTEXT_BYTES` 1024, ending with
 /// `XML_FEATURE_END`.
 #[unsafe(no_mangle)]

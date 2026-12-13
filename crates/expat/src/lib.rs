@@ -1,4 +1,4 @@
-//! Memory-safe Rust port of [libexpat](https://libexpat.github.io/) 2.10.0,
+//! Memory-safe Rust port of [libexpat](https://libexpat.github.io/) 2.11.0,
 //! a stream-oriented XML 1.0 parser, verified against the vendored C
 //! reference by differential testing and fuzzing.
 //!
@@ -61,7 +61,7 @@
 //!   itself, with an [`ExternalParser`] (see [`entities`]). Without that
 //!   event the parser behaves as libexpat does when no external entity
 //!   reference handler is set.
-//! - The amplification limits start at libexpat 2.10.0's defaults and are
+//! - The amplification limits start at libexpat 2.11.0's defaults and are
 //!   set as in libexpat ([`Parser::set_billion_laughs_maximum_amplification`]
 //!   and the other setters). The parser counts its allocations as libexpat does and
 //!   refuses with [`ErrorCode::NoMemory`] or

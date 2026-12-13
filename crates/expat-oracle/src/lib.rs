@@ -7,8 +7,8 @@
 //! All `unsafe` code of the project outside `expat-capi` lives in the private `ffi` module and
 //! the wrappers below; each block states why it is sound.
 //!
-//! The vendored sources are libexpat `R_2_10_0`
-//! (commit `a70841d9ffa64ddde29ab824ed6305035ebe4c47`), MIT licensed; see
+//! The vendored sources are libexpat `R_2_11_0`
+//! (commit `bbdb35e85b68284cb20ad8876c56e9b80175babb`), MIT licensed; see
 //! `vendor/expat/COPYING` and the repository `NOTICE`.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_ushort};
@@ -18,9 +18,9 @@ mod ffi;
 pub mod tok;
 
 /// Upstream release tag of the vendored sources.
-pub const UPSTREAM_TAG: &str = "R_2_10_0";
+pub const UPSTREAM_TAG: &str = "R_2_11_0";
 /// Upstream commit hash of the vendored sources.
-pub const UPSTREAM_COMMIT: &str = "a70841d9ffa64ddde29ab824ed6305035ebe4c47";
+pub const UPSTREAM_COMMIT: &str = "bbdb35e85b68284cb20ad8876c56e9b80175babb";
 
 /// Byte-type tables of the C encodings (`struct normal_encoding::type`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +110,17 @@ pub fn ucs2_naming(which: Naming, unit: u16) -> bool {
     rc == 1
 }
 
+/// `LITTLE2_IS_NMSTRT_CHAR`/`BIG2_IS_NMSTRT_CHAR` (and the `IS_NAME_CHAR`
+/// of both) on four bytes holding a high and a low surrogate.
+pub fn utf16_pair_naming(big_endian: bool, which: Naming, bytes: [u8; 4]) -> bool {
+    let which = match which {
+        Naming::NameStart => 0,
+        Naming::NameChar => 1,
+    };
+    // SAFETY: `bytes` is four readable bytes, as many as the C macro reads.
+    unsafe { ffi::oracle_utf16_pair_naming(c_int::from(big_endian), which, bytes.as_ptr()) == 1 }
+}
+
 /// The static multi-byte UTF-8 predicates of `xmltok.c`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Utf8Predicate {
@@ -127,6 +138,10 @@ pub enum Utf8Predicate {
     IsInvalid3,
     /// `utf8_isInvalid4`
     IsInvalid4,
+    /// `utf8_isName4`
+    IsName4,
+    /// `utf8_isNmstrt4`
+    IsNmstrt4,
 }
 
 impl Utf8Predicate {
@@ -135,7 +150,7 @@ impl Utf8Predicate {
         match self {
             Utf8Predicate::IsName2 | Utf8Predicate::IsNmstrt2 | Utf8Predicate::IsInvalid2 => 2,
             Utf8Predicate::IsName3 | Utf8Predicate::IsNmstrt3 | Utf8Predicate::IsInvalid3 => 3,
-            Utf8Predicate::IsInvalid4 => 4,
+            Utf8Predicate::IsInvalid4 | Utf8Predicate::IsName4 | Utf8Predicate::IsNmstrt4 => 4,
         }
     }
 }
@@ -151,6 +166,8 @@ pub fn utf8_predicate(pred: Utf8Predicate, bytes: &[u8]) -> Option<bool> {
         Utf8Predicate::IsInvalid2 => 4,
         Utf8Predicate::IsInvalid3 => 5,
         Utf8Predicate::IsInvalid4 => 6,
+        Utf8Predicate::IsName4 => 7,
+        Utf8Predicate::IsNmstrt4 => 8,
     };
     // SAFETY: the shim reads at most `width()` bytes and only after checking
     // that `len` covers them; the pointer/length pair comes from a live slice.
@@ -526,7 +543,7 @@ pub const ORACLE_C_SIZE_NAMES: [&str; 24] = [
     "ATTRIBUTE",
     "NAMED_PTR",
     "MALLOC_HEADER",
-    "INT",
+    "SCAFF_INDEX_ELEMENT",
     "PARSER",
     "DTD",
     "PARSER_M_POSITION",
@@ -928,7 +945,7 @@ fn buffer_run_impl(
 }
 
 /// `poolBytesToAllocateFor(block_size)` of `xmlparse.c`.
-pub fn pool_bytes_to_allocate_for(block_size: i32) -> usize {
+pub fn pool_bytes_to_allocate_for(block_size: usize) -> usize {
     // SAFETY: pure function of an integer.
     unsafe { ffi::oracle_pool_bytes_to_allocate_for(block_size) }
 }
@@ -983,7 +1000,7 @@ mod tests {
 
     #[test]
     fn version_matches_pin() {
-        assert_eq!(expat_version(), "expat_2.10.0");
+        assert_eq!(expat_version(), "expat_2.11.0");
     }
 
     #[test]

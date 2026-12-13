@@ -110,12 +110,12 @@ fn helpers() {
 }
 
 /// Q-5 (docs/DIVERGENCES.md): `toAscii` with an unknown encoding whose map
-/// makes a trailing byte a lead byte. C's `unknown_toUtf8` hands the
-/// converter the whole sequence even past `fromLim` and, when it converts
-/// to nothing, goes on until the output is full, reading past the data
-/// (heap-buffer-overflow under ASan, docs/evidence/q5). The port converts
-/// like C inside the buffer and stops where C would leave it. Port-only and
-/// free of FFI, so it also runs under Miri (CI job `miri`).
+/// makes a trailing byte a lead byte. Before libexpat 2.11.0 C's
+/// `unknown_toUtf8` handed the converter the whole sequence even past
+/// `fromLim` and read past the data (heap-buffer-overflow under ASan,
+/// docs/evidence/q5); since 2.11.0 (CVE-2026-124317) C and the port stop
+/// at a sequence that extends past `fromLim`. Port-only and free of FFI,
+/// so it also runs under Miri (CI job `miri`).
 mod q5 {
     use super::*;
 
@@ -141,15 +141,13 @@ mod q5 {
     #[test]
     fn to_ascii_stops_at_the_end_of_the_buffer() -> Result<(), InvalidMap> {
         let e = enc()?;
+        // The sequence `A9 ? > ..` extends past `fromLim` (one byte after
+        // `A9`): nothing is converted, whatever follows.
         for (tail, ascii, bad) in [
-            // The sequence `A9 ? > ..` is not complete in the buffer.
             (&b""[..], -1, 7),
             (b"<", -1, 7),
-            // C: the next character after the empty conversion (`a`).
-            (b"<a", i32::from(b'a'), 8),
-            (b"<a/>", i32::from(b'a'), 8),
-            // A run of sequences that convert to nothing, up to the end of
-            // the buffer (C continues past it, docs/evidence/q5/asan.txt).
+            (b"<a", -1, 7),
+            (b"<a/>", -1, 7),
             (&[0xBE; 4096][..], -1, 7),
             (&[0xBE; 4095][..], -1, 7),
         ] {
@@ -191,8 +189,8 @@ mod q5 {
 mod fifth_unknown {
     use super::*;
 
-    /// ASCII identity; byte 0x80 maps to U+0221 (a letter only the Fifth
-    /// Edition knows), 0x81 to U+00D7 (never a name character), 0xC3 leads
+    /// ASCII identity; byte 0x80 maps to U+0221 (a letter of the Fifth
+    /// Edition, in libexpat's tables since 2.11.0), 0x81 to U+00D7 (never a name character), 0xC3 leads
     /// a two-byte sequence; `C3 80` converts to U+0221.
     type Enc = Unknown<fn(&[u8]) -> i32>;
 
@@ -211,15 +209,20 @@ mod fifth_unknown {
 
     #[test]
     fn unknown_encoding_names() -> Result<(), InvalidMap> {
+        // Since libexpat 2.11.0 the default tables know U+0221 as well, so
+        // both settings agree.
         for doc in [&b"<\x80/>"[..], b"<\xC3\x80/>", b"<a\x80\xC3\x80/>"] {
-            assert_eq!(content_tok(&enc(false)?, doc, 0).scan, Scan::Invalid, "{doc:?}");
-            assert_eq!(
-                content_tok(&enc(true)?, doc, 0).scan,
-                Scan::Token(Tok::EmptyElementNoAtts),
-                "{doc:?}"
-            );
+            for fifth in [false, true] {
+                assert_eq!(
+                    content_tok(&enc(fifth)?, doc, 0).scan,
+                    Scan::Token(Tok::EmptyElementNoAtts),
+                    "{doc:?}"
+                );
+            }
         }
-        assert_eq!(content_tok(&enc(true)?, b"<\x81/>", 0).scan, Scan::Invalid);
+        for fifth in [false, true] {
+            assert_eq!(content_tok(&enc(fifth)?, b"<\x81/>", 0).scan, Scan::Invalid);
+        }
         Ok(())
     }
 }

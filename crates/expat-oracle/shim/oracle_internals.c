@@ -12,6 +12,10 @@
  */
 #define XmlGetUtf16InternalEncoding oracle_i_XmlGetUtf16InternalEncoding
 #define XmlGetUtf16InternalEncodingNS oracle_i_XmlGetUtf16InternalEncodingNS
+#define XmlGetUtf16LittleEndianEncoding oracle_i_XmlGetUtf16LittleEndianEncoding
+#define XmlGetUtf16LittleEndianEncodingNS oracle_i_XmlGetUtf16LittleEndianEncodingNS
+#define XmlGetUtf16BigEndianEncoding oracle_i_XmlGetUtf16BigEndianEncoding
+#define XmlGetUtf16BigEndianEncodingNS oracle_i_XmlGetUtf16BigEndianEncodingNS
 #define XmlGetUtf8InternalEncoding oracle_i_XmlGetUtf8InternalEncoding
 #define XmlGetUtf8InternalEncodingNS oracle_i_XmlGetUtf8InternalEncodingNS
 #define XmlInitEncoding oracle_i_XmlInitEncoding
@@ -101,9 +105,29 @@ oracle_utf8_predicate(int pred, const unsigned char *p, size_t len) {
     return len < 3 ? -1 : (utf8_isInvalid3(NULL, c) ? 1 : 0);
   case ORACLE_PRED_IS_INVALID4:
     return len < 4 ? -1 : (utf8_isInvalid4(NULL, c) ? 1 : 0);
+  case ORACLE_PRED_IS_NAME4:
+    return len < 4 ? -1 : (utf8_isName4(NULL, c) ? 1 : 0);
+  case ORACLE_PRED_IS_NMSTRT4:
+    return len < 4 ? -1 : (utf8_isNmstrt4(NULL, c) ? 1 : 0);
   default:
     return -1;
   }
+}
+
+int
+oracle_utf16_pair_naming(int big, int which, const unsigned char p[4]) {
+  /* which: 0 = name start, 1 = name char; big: 0 = little2, 1 = big2.
+     The caller passes a high surrogate followed by a low surrogate. */
+  const char *c = (const char *)p;
+  if (big)
+    return (which == 0 ? BIG2_IS_NMSTRT_CHAR(NULL, c, 4)
+                       : BIG2_IS_NAME_CHAR(NULL, c, 4))
+               ? 1
+               : 0;
+  return (which == 0 ? LITTLE2_IS_NMSTRT_CHAR(NULL, c, 4)
+                     : LITTLE2_IS_NAME_CHAR(NULL, c, 4))
+             ? 1
+             : 0;
 }
 
 int

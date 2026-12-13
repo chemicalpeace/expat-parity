@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compares the port with libexpat's development branch (ROADMAP point 10,
 # D-062). It fetches the branch (UPSTREAM_REF, default master), lists the
-# library files that changed since the vendored 2.10.0 copy, then runs
+# library files that changed since the vendored 2.11.0 copy, then runs
 # scripts/capi-check.sh with the branch as the C side and
 # scripts/runtests-check.sh with the branch's test suite. A failure here
 # means libexpat changed in a way the port does not follow yet; the

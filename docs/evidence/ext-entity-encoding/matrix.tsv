@@ -1,4 +1,4 @@
-# ext_encoding_diff::matrix_dump (EXT_ENC_MATRIX): libexpat 2.9.0 (C) vs expat-rs (Rust), recorded separately.
+# ext_encoding_diff::matrix_dump (EXT_ENC_MATRIX): libexpat 2.11.0 (C) vs expat-rs (Rust), recorded separately.
 # Whole-document feeding, XML_PARAM_ENTITY_PARSING_ALWAYS, ExtHandler::Read, no namespaces.
 # Columns: context (G general entity, S external subset, P parameter entity, V parameter entity in an entity value)
 #   parent protocol encoding/scheme, body, encodingName, Rust result, C result, equal|DIFF
@@ -1273,7 +1273,7 @@ V	NULL/Utf8	u8	"utf-8"	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 
 V	NULL/Utf8	u8	"ISO-8859-1"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8	"US-ASCII"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8	"UTF-16"	error 21 @1:24/24 child[0 4 1 1 2; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 1 2; 0 21 1 37 74] ret[0, 0]	equal
-V	NULL/Utf8	u8	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 1 2; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 1 2; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 1 2; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 1 2; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
@@ -1292,9 +1292,9 @@ V	NULL/Utf8	u8-decl8	"UTF-8"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] r
 V	NULL/Utf8	u8-decl8	"utf-8"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8	"ISO-8859-1"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8	"US-ASCII"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
-V	NULL/Utf8	u8-decl8	"UTF-16"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-decl8	"UTF-16"	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
-V	NULL/Utf8	u8-decl8	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-decl8	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-decl8	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-decl8-lower	NULL	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
@@ -1302,9 +1302,9 @@ V	NULL/Utf8	u8-decl8-lower	"UTF-8"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37
 V	NULL/Utf8	u8-decl8-lower	"utf-8"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8-lower	"ISO-8859-1"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8-lower	"US-ASCII"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
-V	NULL/Utf8	u8-decl8-lower	"UTF-16"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-decl8-lower	"UTF-16"	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8-lower	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
-V	NULL/Utf8	u8-decl8-lower	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-decl8-lower	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 13 26; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-decl8-lower	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-decl8-lower	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-bom-decl8	NULL	error 21 @1:24/24 child[0 30 1 7 9; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 7 9; 0 21 1 37 37] ret[0, 0]	equal
@@ -1317,9 +1317,9 @@ V	NULL/Utf8	u8-bom-decl8	"UTF-16LE"	error 21 @1:24/24 child[0 30 1 7 9; 0 21 1 3
 V	NULL/Utf8	u8-bom-decl8	"UTF-16BE"	error 21 @1:24/24 child[0 30 1 7 9; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 30 1 7 9; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-bom-decl8	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-bom-decl8	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
-V	NULL/Utf8	u8-ver8	NULL	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	u8-ver8	"UTF-8"	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	u8-ver8	"utf-8"	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	u8-ver8	NULL	ok 0 @1:35/35 child[1 0 1 38 38; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 38 38; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	u8-ver8	"UTF-8"	ok 0 @1:35/35 child[1 0 1 38 38; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 38 38; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	u8-ver8	"utf-8"	ok 0 @1:35/35 child[1 0 1 38 38; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 38 38; 1 0 1 45 45] ret[1, 1]	equal
 V	NULL/Utf8	u8-ver8	"ISO-8859-1"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-ver8	"US-ASCII"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-ver8	"UTF-16"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
@@ -1327,9 +1327,9 @@ V	NULL/Utf8	u8-ver8	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] 
 V	NULL/Utf8	u8-ver8	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-ver8	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-ver8	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
-V	NULL/Utf8	u8-veronly	NULL	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	u8-veronly	"UTF-8"	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	u8-veronly	"utf-8"	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	u8-veronly	NULL	ok 0 @1:35/35 child[1 0 1 21 21; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 21 21; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	u8-veronly	"UTF-8"	ok 0 @1:35/35 child[1 0 1 21 21; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 21 21; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	u8-veronly	"utf-8"	ok 0 @1:35/35 child[1 0 1 21 21; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 21 21; 1 0 1 45 45] ret[1, 1]	equal
 V	NULL/Utf8	u8-veronly	"ISO-8859-1"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-veronly	"US-ASCII"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-veronly	"UTF-16"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
@@ -1402,9 +1402,9 @@ V	NULL/Utf8	u8-declunknown	"UTF-8"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37
 V	NULL/Utf8	u8-declunknown	"utf-8"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-declunknown	"ISO-8859-1"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-declunknown	"US-ASCII"	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
-V	NULL/Utf8	u8-declunknown	"UTF-16"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-declunknown	"UTF-16"	error 21 @1:24/24 child[0 4 1 17 34; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 17 34; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-declunknown	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
-V	NULL/Utf8	u8-declunknown	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-declunknown	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 17 34; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 17 34; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-declunknown	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-declunknown	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-declempty	NULL	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 6 6; 0 21 1 37 37] ret[0, 0]	equal
@@ -1567,14 +1567,14 @@ V	NULL/Utf8	le-bom-decllat	"UTF-16LE"	error 21 @1:24/24 child[0 30 1 7 14; 0 21 
 V	NULL/Utf8	le-bom-decllat	"UTF-16BE"	error 21 @1:24/24 child[0 30 1 7 14; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 30 1 7 14; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	le-bom-decllat	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	le-bom-decllat	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
-V	NULL/Utf8	le-bom-veronly	NULL	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"UTF-8"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"utf-8"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"ISO-8859-1"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"US-ASCII"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"UTF-16"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"UTF-16LE"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-veronly	"UTF-16BE"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	NULL	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"UTF-8"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"utf-8"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"ISO-8859-1"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"US-ASCII"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"UTF-16"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 90] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"UTF-16LE"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 90] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-veronly	"UTF-16BE"	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 22 44; 1 0 1 45 90] ret[1, 1]	equal
 V	NULL/Utf8	le-bom-veronly	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	le-bom-veronly	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	le-bom-declunknown	NULL	error 21 @1:24/24 child[0 30 1 7 14; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 1 7 14; 0 21 1 37 37] ret[0, 0]	equal
@@ -1633,7 +1633,7 @@ V	NULL/Utf8	u8-misplaced-decl	"utf-8"	error 21 @1:24/24 child[0 30 2 6 7; 0 21 1
 V	NULL/Utf8	u8-misplaced-decl	"ISO-8859-1"	error 21 @1:24/24 child[0 30 2 6 7; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 2 6 7; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-misplaced-decl	"US-ASCII"	error 21 @1:24/24 child[0 30 2 6 7; 0 21 1 37 37] ret[0, 0]	error 21 @1:24/24 child[0 30 2 6 7; 0 21 1 37 37] ret[0, 0]	equal
 V	NULL/Utf8	u8-misplaced-decl	"UTF-16"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
-V	NULL/Utf8	u8-misplaced-decl	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
+V	NULL/Utf8	u8-misplaced-decl	"UTF-16LE"	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 0 0; 1 0 1 45 90] ret[1, 1]	equal
 V	NULL/Utf8	u8-misplaced-decl	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-misplaced-decl	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-misplaced-decl	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
@@ -1677,14 +1677,14 @@ V	NULL/Utf8	u8-error-late	"UTF-16LE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 3
 V	NULL/Utf8	u8-error-late	"UTF-16BE"	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	error 21 @1:24/24 child[0 4 1 0 0; 0 21 1 37 74] ret[0, 0]	equal
 V	NULL/Utf8	u8-error-late	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	u8-error-late	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
-V	NULL/Utf8	le-bom-error-late	NULL	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"UTF-8"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"utf-8"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"ISO-8859-1"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"US-ASCII"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 45] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"UTF-16"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 90] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"UTF-16LE"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 90] ret[1, 1]	equal
-V	NULL/Utf8	le-bom-error-late	"UTF-16BE"	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 2 12 32; 1 0 1 45 90] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	NULL	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"UTF-8"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"utf-8"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"ISO-8859-1"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"US-ASCII"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 45] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"UTF-16"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"UTF-16LE"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	equal
+V	NULL/Utf8	le-bom-error-late	"UTF-16BE"	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	ok 0 @1:35/35 child[1 0 1 1 2; 1 0 1 45 90] ret[1, 1]	equal
 V	NULL/Utf8	le-bom-error-late	"x-unknown-enc"	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 V	NULL/Utf8	le-bom-error-late	""	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	error 21 @1:24/24 child[0 18 1 0 -1] ret[0]	equal
 CONFIG	G	standalone=false	None	Never	notstandalone=None	extref=0 notstandalone-calls=0 skipped=0	ok 0 @1:49/49 child[] ret[]	ok 0 @1:49/49 child[] ret[]	equal

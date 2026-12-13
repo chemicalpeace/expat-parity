@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds libexpat 2.10.0's own test suite (tests/runtests, with
+# Builds libexpat 2.11.0's own test suite (tests/runtests, with
 # XML_TESTING, as libexpat's CMake build does) against the drop-in shared
 # library (scripts/build-dropin.sh with the `testing` feature), runs it
 # under every chunk size and reparse deferral setting, and compares the
@@ -7,25 +7,25 @@
 # tests that call libexpat internals rather than expat.h (D-060). It fails
 # when another test fails, or when a listed test passes. The test sources
 # are downloaded and checked against their SHA-256; set EXPAT_SRC to an
-# extracted expat-2.10.0 directory instead.
+# extracted expat-2.11.0 directory instead.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-URL=https://github.com/libexpat/libexpat/releases/download/R_2_10_0/expat-2.10.0.tar.gz
-SHA256=5466a341f9c692ef7a958a6881311be597f8e1ce345984cf78414f54793dea4c
+URL=https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.gz
+SHA256=b3e3fcbb629e4d357a9cc0af5b146b85959bcf1cefe87e529d2c0a9234be737f
 OUT=${OUT:-target/runtests}
 CC=${CC:-cc}
 mkdir -p "$OUT/obj"
 
 if [ -z "${EXPAT_SRC:-}" ]; then
-  if [ ! -f "$OUT/expat-2.10.0.tar.gz" ]; then
+  if [ ! -f "$OUT/expat-2.11.0.tar.gz" ]; then
     curl -sSfL --retry 3 -o "$OUT/expat.part" "$URL"
-    mv "$OUT/expat.part" "$OUT/expat-2.10.0.tar.gz"
+    mv "$OUT/expat.part" "$OUT/expat-2.11.0.tar.gz"
   fi
-  echo "$SHA256  $OUT/expat-2.10.0.tar.gz" | sha256sum -c -
-  rm -rf "$OUT/expat-2.10.0"
-  tar -xzf "$OUT/expat-2.10.0.tar.gz" -C "$OUT"
-  EXPAT_SRC=$OUT/expat-2.10.0
+  echo "$SHA256  $OUT/expat-2.11.0.tar.gz" | sha256sum -c -
+  rm -rf "$OUT/expat-2.11.0"
+  tar -xzf "$OUT/expat-2.11.0.tar.gz" -C "$OUT"
+  EXPAT_SRC=$OUT/expat-2.11.0
 fi
 
 OUT_DROPIN=$OUT/dropin TARGET_DIR=target/runtests-build \
@@ -35,8 +35,9 @@ libdir=$PWD/$OUT/dropin/lib
 vendor=${EXPAT_LIB:-crates/expat-oracle/vendor/expat/lib}
 
 for f in acc_tests alloc_tests basic_tests chardata common dummy handlers \
-  hash_tests entities_tests memcheck minicheck misc_tests ns_tests \
-  nsalloc_tests props_tests runtests structdata xcs_tests; do
+  hash_tests entities_tests fifth_edition_tests memcheck minicheck \
+  misc_tests ns_tests nsalloc_tests props_tests runtests structdata utfx \
+  xcs_tests; do
   # The tests also include libexpat's internal headers (declarations of
   # the internals listed as white-box), taken from the vendored copy, and
   # expat_config.h, from the release or else the oracle's (a git checkout
@@ -58,6 +59,14 @@ set +e
 status=$?
 set -e
 tail -n 1 "$OUT/runtests.txt"
+# A run that dies (a signal, an abort of the allocator) has not run every
+# test, so its list of failures says nothing: it must exit with 0 or 1 and
+# end with minicheck's summary line.
+if [ "$status" -gt 1 ] || ! tail -n 1 "$OUT/runtests.txt" | grep -q 'Checks: '; then
+  echo "runtests-check: runtests did not finish (exit $status)" >&2
+  tail -n 5 "$OUT/runtests-stderr.txt" >&2
+  exit 1
+fi
 grep '^FAIL' "$OUT/runtests.txt" | sed 's/^FAIL \[[^]]*\]: //; s/ (.*//' \
   | sort -u > "$OUT/failing.txt"
 grep -v '^#' crates/expat-capi/tests/runtests-white-box.txt | sed 's/ .*//' \

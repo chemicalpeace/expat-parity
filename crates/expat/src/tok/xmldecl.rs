@@ -34,8 +34,8 @@ use super::Encoding;
 pub fn to_ascii<E: Encoding>(enc: &E, buf: &[u8], ptr: usize, end: usize) -> i32 {
     let mut out = [0u8; 1];
     // `XmlUtf8Convert(enc, &ptr, end, ...)`: with an unknown encoding a
-    // lead byte just before `end` is converted with the bytes after it
-    // (Q-5).
+    // sequence that extends past `end` is not converted (libexpat 2.11.0,
+    // Q-5).
     if enc.to_utf8_until(buf, ptr, end, &mut out).written == 0 {
         -1
     } else {

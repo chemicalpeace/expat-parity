@@ -679,7 +679,7 @@ impl PoolShadow {
             }
         }
         if !self.blocks.is_empty() && self.start == 0 {
-            let block_size = used.checked_mul(2).filter(|&s| s <= i64::from(i32::MAX)).ok_or(NoMemory)?;
+            let block_size = used.checked_mul(2).ok_or(NoMemory)?;
             let old = self.end();
             if !heap.realloc(block_bytes(old), block_bytes(block_size)) {
                 return Err(NoMemory);
@@ -691,7 +691,7 @@ impl PoolShadow {
             let block_size = if used < INIT_BLOCK_SIZE {
                 INIT_BLOCK_SIZE
             } else {
-                used.checked_mul(2).filter(|&s| s <= i64::from(i32::MAX)).ok_or(NoMemory)?
+                used.checked_mul(2).ok_or(NoMemory)?
             };
             if !heap.alloc(block_bytes(block_size)) {
                 return Err(NoMemory);
@@ -929,6 +929,9 @@ pub const NAME_AND_DEFAULT_ATTRIBUTE_SIZE: usize = c_layout::NAME_AND_DEFAULT_AT
 pub const CONTENT_SCAFFOLD_SIZE: usize = c_layout::CONTENT_SCAFFOLD;
 /// `INIT_SCAFFOLD_ELEMENTS`
 pub const INIT_SCAFFOLD_ELEMENTS: usize = 32;
+/// `sizeof(*dtd->scaffIndex)`: a `size_t` since libexpat 2.11.0 (an `int`
+/// before).
+pub const SCAFF_INDEX_ELEMENT_SIZE: usize = core::mem::size_of::<usize>();
 
 /// Every structure size the tracker charges, by C name, for the
 /// comparison with the C compiler's `sizeof` / `offsetof`
@@ -950,7 +953,7 @@ pub const TRACKER_SIZES: &[(&str, usize)] = &[
     ("ATTRIBUTE", ATTRIBUTE_SIZE),
     ("NAMED_PTR", POINTER_SIZE),
     ("MALLOC_HEADER", MALLOC_HEADER as usize),
-    ("INT", core::mem::size_of::<i32>()),
+    ("SCAFF_INDEX_ELEMENT", SCAFF_INDEX_ELEMENT_SIZE),
     ("PARSER", c_layout::PARSER),
     ("DTD", c_layout::DTD),
     ("PARSER_M_POSITION", c_layout::PARSER_M_POSITION),
@@ -997,7 +1000,7 @@ pub struct Tracker {
     pub ns_atts_power: u32,
     /// Allocated `CONTENT_SCAFFOLD` elements (`dtd->scaffSize`).
     pub scaff_size: usize,
-    /// Allocated `dtd->scaffIndex` ints (`dtd->scaffIndexSize`).
+    /// Allocated `dtd->scaffIndex` elements (`dtd->scaffIndexSize`).
     pub scaff_index_size: usize,
     /// `m_groupSize`
     pub group_size: usize,
@@ -1266,9 +1269,9 @@ impl Tracker {
 
     /// One more content-model scaffold element (`nextScaffoldPart`,
     /// `xmlparse.c` 8683-8730) when `count` elements are in use: the
-    /// first call allocates `dtd->scaffIndex` with `m_groupSize` ints.
+    /// first call allocates `dtd->scaffIndex` with `m_groupSize` elements.
     pub fn scaffold_part(&mut self, count: usize, direct: u64) -> Result<(), NoMemory> {
-        let ints = core::mem::size_of::<i32>();
+        let ints = SCAFF_INDEX_ELEMENT_SIZE;
         if self.scaff_index_size == 0 {
             if !self.t.alloc(self.group_size.saturating_mul(ints), direct) {
                 return Err(NoMemory);
@@ -1298,7 +1301,7 @@ impl Tracker {
     /// `dtd->scaffIndex` for scaffold nesting level `level`
     /// (`xmlparse.c` 6271-6284).
     pub fn scaffold_level(&mut self, level: usize, direct: u64) -> Result<(), NoMemory> {
-        let ints = core::mem::size_of::<i32>();
+        let ints = SCAFF_INDEX_ELEMENT_SIZE;
         while self.scaff_index_size > 0 && level >= self.scaff_index_size {
             let old = self.scaff_index_size.saturating_mul(ints);
             if !self.t.realloc(old, old.saturating_mul(2), direct) {

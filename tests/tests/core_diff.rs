@@ -19,13 +19,14 @@ fn random_bytes(r: &mut Rng, n: usize) -> Vec<u8> {
 #[test]
 fn block_arithmetic_matches_c() {
     assert_eq!(BLOCK_HEADER_SIZE, expat_oracle::block_header_size());
-    let h = BLOCK_HEADER_SIZE as i32;
-    let mut values = vec![i32::MIN, -1, 0, 1, 2, 1023, 1024, 1025, 4096, 1 << 20];
-    for d in -3..=3 {
-        values.push(i32::MAX - h + d);
-        values.push(i32::MAX / 2 + d);
+    let h = BLOCK_HEADER_SIZE;
+    let mut values = vec![0usize, 1, 2, 1023, 1024, 1025, 4096, 1 << 20];
+    for d in 0..=6 {
+        values.push(usize::MAX - h - 3 + d);
+        values.push(usize::MAX / 2 - 3 + d);
+        values.push(i32::MAX as usize - 3 + d);
     }
-    values.push(i32::MAX);
+    values.push(usize::MAX);
     for v in values {
         assert_eq!(
             bytes_to_allocate_for(v),

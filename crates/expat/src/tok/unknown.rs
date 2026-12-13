@@ -266,15 +266,11 @@ impl<C: Converter> Encoding for Unknown<C> {
     }
 
     /// `unknown_toUtf8` from `buf[from]` with C's `fromLim` at `lim`. As in
-    /// C, the loop stops only when the position equals `lim` exactly, and a
-    /// lead byte's whole sequence goes to the converter even when it
-    /// extends past `lim` (C `*fromP += type - (BT_LEAD2 - 2)`, after which
-    /// the position never equals `lim` and conversion goes on until the
-    /// output is full). `toAscii` in `XmlParseXmlDecl` relies on this: it
-    /// starts at every byte of the declaration, including trailing bytes
-    /// that the map makes lead bytes. Where C would read past the end of
-    /// `buf` (a sequence not complete in `buf`), the port stops with
-    /// [`ConvertResult::InputIncomplete`] instead (docs/DIVERGENCES.md, Q-5).
+    /// C, the loop stops when the position equals `lim`, and, since libexpat
+    /// 2.11.0 (libexpat#1492, CVE-2026-124317), a lead byte whose sequence
+    /// extends past `lim` stops it with [`ConvertResult::InputIncomplete`]
+    /// before the converter is called. A `lim` before `from` is never
+    /// reached, as in C; there the port also stops at the end of `buf`.
     fn to_utf8_until(&self, buf: &[u8], from: usize, lim: usize, to: &mut [u8]) -> Converted {
         let mut out = Out::new(to);
         // Positions relative to `from`; a `lim` before `from` is never
@@ -292,12 +288,16 @@ impl<C: Converter> Encoding for Unknown<C> {
             let [n, b1, b2, b3] = self.utf8.get(usize::from(b)).copied().unwrap_or_default();
             let mut seq = [b1, b2, b3, 0];
             let (n, step) = if n == 0 {
+                let read_len = self.lead_len(b).unwrap_or(1);
+                if lim.is_some_and(|l| read_len > l.saturating_sub(f)) {
+                    return done(ConvertResult::InputIncomplete, f, out.n);
+                }
                 let Some(c) = self.convert_at(buf, f) else {
                     return done(ConvertResult::InputIncomplete, f, out.n);
                 };
                 seq = [0; 4];
                 let n = u32::try_from(c).map_or(0, |c| utf8_encode(c, &mut seq));
-                (n, self.lead_len(b).unwrap_or(1))
+                (n, read_len)
             } else {
                 (usize::from(n), 1)
             };
@@ -311,8 +311,9 @@ impl<C: Converter> Encoding for Unknown<C> {
         }
     }
 
-    /// `unknown_toUtf16`. An incomplete final sequence is handled as in
-    /// [`Unknown::to_utf8`].
+    /// `unknown_toUtf16`. Since libexpat 2.11.0 a sequence that does not
+    /// end in `from` stops the conversion with
+    /// [`ConvertResult::InputIncomplete`], as in [`Unknown::to_utf8`].
     fn to_utf16(&self, from: &[u8], to: &mut [u16]) -> Converted {
         let mut out = Out::new(to);
         let mut f = 0;
@@ -322,13 +323,17 @@ impl<C: Converter> Encoding for Unknown<C> {
             }
             let mut c = self.utf16.get(usize::from(b)).copied().unwrap_or_default();
             if c == 0 {
+                let read_len = self.lead_len(b).unwrap_or(1);
+                if read_len > from.len().saturating_sub(f) {
+                    return done(ConvertResult::InputIncomplete, f, out.n);
+                }
                 let Some(v) = self.convert_at(from, f) else {
                     return done(ConvertResult::InputIncomplete, f, out.n);
                 };
                 // `(unsigned short)` of the converter's `int`.
                 let [_, _, hi, lo] = v.to_be_bytes();
                 c = u16::from_be_bytes([hi, lo]);
-                f = f.saturating_add(self.lead_len(b).unwrap_or(1));
+                f = f.saturating_add(read_len);
             } else {
                 f = f.saturating_add(1);
             }

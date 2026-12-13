@@ -174,7 +174,7 @@ pub struct Dtd {
     /// `scaffIndex`
     pub scaff_index: Vec<usize>,
     /// `contentStringLen`
-    pub content_string_len: u32,
+    pub content_string_len: usize,
     /// `elementTypes`
     pub element_types: HashTable<ElementType>,
     /// `attributeIds`

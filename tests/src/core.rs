@@ -263,8 +263,8 @@ fn current_summary(out: &mut String, cur: &[u8]) {
     }
 }
 
-fn sizes(v: &[i32]) -> String {
-    let parts: Vec<String> = v.iter().map(i32::to_string).collect();
+fn sizes(v: &[usize]) -> String {
+    let parts: Vec<String> = v.iter().map(usize::to_string).collect();
     format!("[{}]", parts.join(","))
 }
 
