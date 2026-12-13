@@ -543,7 +543,7 @@ pub const ORACLE_C_SIZE_NAMES: [&str; 24] = [
     "ATTRIBUTE",
     "NAMED_PTR",
     "MALLOC_HEADER",
-    "INT",
+    "SCAFF_INDEX_ELEMENT",
     "PARSER",
     "DTD",
     "PARSER_M_POSITION",

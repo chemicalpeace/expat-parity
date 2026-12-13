@@ -861,7 +861,7 @@ oracle_c_sizes(size_t *out, size_t n) {
       sizeof(ATTRIBUTE),
       sizeof(NAMED *),
       sizeof(size_t) + EXPAT_MALLOC_PADDING,
-      sizeof(int),
+      sizeof(*((DTD *)NULL)->scaffIndex),
       sizeof(struct XML_ParserStruct),
       sizeof(DTD),
       offsetof(struct XML_ParserStruct, m_position),

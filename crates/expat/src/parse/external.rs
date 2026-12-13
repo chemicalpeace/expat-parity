@@ -550,7 +550,10 @@ impl Parser {
             tr.entity_value_pool.destroy(&mut tr.t);
             if !self.is_child {
                 if tr.scaff_index_size > 0 {
-                    tr.t.free(tr.scaff_index_size.saturating_mul(core::mem::size_of::<i32>()));
+                    tr.t.free(
+                        tr.scaff_index_size
+                            .saturating_mul(super::tracker::SCAFF_INDEX_ELEMENT_SIZE),
+                    );
                 }
                 if tr.scaff_size > 0 {
                     tr.t.free(tr.scaff_size.saturating_mul(CONTENT_SCAFFOLD_SIZE));

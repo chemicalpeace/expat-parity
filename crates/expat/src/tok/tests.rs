@@ -191,8 +191,8 @@ mod q5 {
 mod fifth_unknown {
     use super::*;
 
-    /// ASCII identity; byte 0x80 maps to U+0221 (a letter only the Fifth
-    /// Edition knows), 0x81 to U+00D7 (never a name character), 0xC3 leads
+    /// ASCII identity; byte 0x80 maps to U+0221 (a letter of the Fifth
+    /// Edition, in libexpat's tables since 2.11.0), 0x81 to U+00D7 (never a name character), 0xC3 leads
     /// a two-byte sequence; `C3 80` converts to U+0221.
     type Enc = Unknown<fn(&[u8]) -> i32>;
 
@@ -211,15 +211,20 @@ mod fifth_unknown {
 
     #[test]
     fn unknown_encoding_names() -> Result<(), InvalidMap> {
+        // Since libexpat 2.11.0 the default tables know U+0221 as well, so
+        // both settings agree.
         for doc in [&b"<\x80/>"[..], b"<\xC3\x80/>", b"<a\x80\xC3\x80/>"] {
-            assert_eq!(content_tok(&enc(false)?, doc, 0).scan, Scan::Invalid, "{doc:?}");
-            assert_eq!(
-                content_tok(&enc(true)?, doc, 0).scan,
-                Scan::Token(Tok::EmptyElementNoAtts),
-                "{doc:?}"
-            );
+            for fifth in [false, true] {
+                assert_eq!(
+                    content_tok(&enc(fifth)?, doc, 0).scan,
+                    Scan::Token(Tok::EmptyElementNoAtts),
+                    "{doc:?}"
+                );
+            }
         }
-        assert_eq!(content_tok(&enc(true)?, b"<\x81/>", 0).scan, Scan::Invalid);
+        for fifth in [false, true] {
+            assert_eq!(content_tok(&enc(fifth)?, b"<\x81/>", 0).scan, Scan::Invalid);
+        }
         Ok(())
     }
 }
