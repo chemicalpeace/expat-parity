@@ -59,6 +59,14 @@ set +e
 status=$?
 set -e
 tail -n 1 "$OUT/runtests.txt"
+# A run that dies (a signal, an abort of the allocator) has not run every
+# test, so its list of failures says nothing: it must exit with 0 or 1 and
+# end with minicheck's summary line.
+if [ "$status" -gt 1 ] || ! tail -n 1 "$OUT/runtests.txt" | grep -q 'Checks: '; then
+  echo "runtests-check: runtests did not finish (exit $status)" >&2
+  tail -n 5 "$OUT/runtests-stderr.txt" >&2
+  exit 1
+fi
 grep '^FAIL' "$OUT/runtests.txt" | sed 's/^FAIL \[[^]]*\]: //; s/ (.*//' \
   | sort -u > "$OUT/failing.txt"
 grep -v '^#' crates/expat-capi/tests/runtests-white-box.txt | sed 's/ .*//' \

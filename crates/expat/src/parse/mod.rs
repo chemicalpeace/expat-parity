@@ -907,6 +907,14 @@ impl Parser {
         // The memory suite stays; the blocks it holds stand for what C
         // keeps (the new parser's creation is not allocated again).
         fresh.tracker.t.suite = self.tracker.t.suite.clone();
+        // `parserInit` keeps the input buffer (`m_buffer`, `m_bufferLim`)
+        // and empties it (`m_bufferPtr = m_bufferEnd = m_buffer`), so a
+        // pointer from `XML_GetBuffer` before the reset still points into
+        // it and `XML_ParseBuffer` may follow without a new request.
+        fresh.buffer = core::mem::take(&mut self.buffer);
+        fresh.has_buffer = self.has_buffer;
+        fresh.buffer_ptr = 0;
+        fresh.buffer_end = 0;
         *self = fresh;
         true
     }

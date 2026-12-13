@@ -571,3 +571,27 @@ fn unknown_encodings_through_the_c_functions() {
     assert_eq!(RELEASED.load(Ordering::SeqCst), 3);
     assert_eq!(log.lines, ["chars \u{101}"]);
 }
+
+/// `XML_ParserReset` keeps the input buffer, as libexpat's `parserInit`
+/// does: a pointer from `XML_GetBuffer64` before the reset still points
+/// into it, and `XML_ParseBuffer64` may follow without a new request
+/// (libexpat 2.11.0's `test_parsebuffer64`).
+#[test]
+fn reset_keeps_the_input_buffer() {
+    let doc = b"<hello>world!</hello>";
+    // SAFETY: plain creation; the parser is freed at the end, and the
+    // buffer is written only within the `doc.len()` bytes requested.
+    unsafe {
+        let p = XML_ParserCreate(std::ptr::null());
+        let buf = XML_GetBuffer64(p, doc.len()).cast::<u8>();
+        assert!(!buf.is_null());
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buf, doc.len());
+        assert_eq!(XML_ParseBuffer64(p, doc.len(), 1), XML_STATUS_OK);
+        assert_eq!(XML_ParserReset(p, std::ptr::null()), 1);
+        std::ptr::copy_nonoverlapping(doc.as_ptr(), buf, doc.len());
+        assert_eq!(XML_ParseBuffer64(p, 0, 0), XML_STATUS_OK);
+        assert_eq!(XML_ParseBuffer64(p, doc.len(), 0), XML_STATUS_OK);
+        assert_eq!(XML_ParseBuffer64(p, 0, 1), XML_STATUS_OK);
+        XML_ParserFree(p);
+    }
+}
