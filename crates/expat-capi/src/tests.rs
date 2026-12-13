@@ -370,12 +370,12 @@ fn error_strings_and_version() {
             assert_eq!(text(XML_ErrorString(error(c))), c.description());
         }
     }
-    assert_eq!(text(XML_ExpatVersion()), "expat_2.10.0");
+    assert_eq!(text(XML_ExpatVersion()), "expat_2.11.0");
     assert_eq!(
         XML_ExpatVersionInfo(),
         XML_Expat_Version {
             major: 2,
-            minor: 10,
+            minor: 11,
             micro: 0
         }
     );
@@ -493,14 +493,17 @@ fn input_context_and_byte_count_between_calls() {
     assert!(before.is_null());
     assert_eq!((offset, size), (-7, -7));
     assert_eq!(parse(p, b"<a><b", false), XML_STATUS_OK);
+    // Since libexpat 2.11.0 the input context is only given inside a
+    // handler: `NULL` between calls, with `offset` and `size` untouched.
     // SAFETY: as above.
     let buf = unsafe { XML_GetInputContext(p, &mut offset, &mut size) };
-    assert!(!buf.is_null());
-    let len = usize::try_from(size).unwrap();
-    // SAFETY: libexpat's contract: `size` bytes from `buf` are readable
-    // until the parser next reads input.
-    let bytes = unsafe { std::slice::from_raw_parts(buf.cast::<u8>(), len) };
-    assert_eq!(&bytes[usize::try_from(offset).unwrap()..], b"<b");
+    assert!(buf.is_null());
+    assert_eq!((offset, size), (-7, -7));
+    let (mut offset64, mut size64) = (-7i64, 7u64);
+    // SAFETY: as above.
+    let buf = unsafe { XML_GetInputContext64(p, &mut offset64, &mut size64) };
+    assert!(buf.is_null());
+    assert_eq!((offset64, size64), (-7, 7));
     // SAFETY: `p` is live.
     unsafe {
         assert_eq!(XML_GetIdAttributeIndex(p), -1);

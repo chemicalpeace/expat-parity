@@ -1,7 +1,10 @@
-//! Names by XML 1.0 Fifth Edition, an option outside libexpat parity
-//! (D-064). With the option off, the parser must behave as libexpat; with
-//! it on, names may use the Fifth Edition classes, and nothing else
-//! changes.
+//! Names by XML 1.0 Fifth Edition. Before libexpat 2.11.0 this was an
+//! option of the port outside libexpat parity (D-064); since 2.11.0 it is
+//! libexpat's default, and the deprecated option changes nothing (D-069).
+//! The tests check both settings: names use the Fifth Edition classes, and
+//! nothing else changes.
+
+#![allow(deprecated)]
 
 use expat::{ErrorCode, Parser, ParsingStatus};
 
@@ -47,23 +50,21 @@ const NEW_NAMES: &[&str] = &[
 ];
 
 #[test]
-fn off_by_default_and_libexpat_rejects_new_names() {
+fn off_by_default_and_libexpat_accepts_new_names() {
     assert!(!Parser::new([7; 16]).fifth_edition_names());
     for doc in NEW_NAMES {
-        assert!(parse(doc.as_bytes(), false).is_err(), "{doc}");
+        assert_eq!(parse(doc.as_bytes(), false), Ok(()), "{doc}");
     }
 }
 
 #[test]
-fn new_names_accepted_with_the_option() {
+fn new_names_accepted_with_either_setting() {
     for doc in NEW_NAMES {
-        assert_eq!(parse(doc.as_bytes(), true), Ok(()), "UTF-8 {doc}");
-        assert_eq!(parse(&utf16(doc, true), true), Ok(()), "UTF-16LE {doc}");
-        assert_eq!(parse(&utf16(doc, false), true), Ok(()), "UTF-16BE {doc}");
-        assert!(
-            parse(&utf16(doc, true), false).is_err(),
-            "UTF-16LE off {doc}"
-        );
+        for fifth in [false, true] {
+            assert_eq!(parse(doc.as_bytes(), fifth), Ok(()), "UTF-8 {doc}");
+            assert_eq!(parse(&utf16(doc, true), fifth), Ok(()), "UTF-16LE {doc}");
+            assert_eq!(parse(&utf16(doc, false), fifth), Ok(()), "UTF-16BE {doc}");
+        }
     }
 }
 
@@ -137,11 +138,13 @@ fn setting_is_refused_while_busy_and_cleared_by_reset() {
 #[test]
 fn names_split_across_buffers() {
     let doc = "<a\u{10000}\u{221}b/>".as_bytes();
-    for split in 0..doc.len() {
-        let mut p = Parser::new([7; 16]);
-        assert!(p.set_fifth_edition_names(true));
-        let (x, y) = doc.split_at(split);
-        assert_eq!(p.parse(x, false), Ok(()), "split {split}");
-        assert_eq!(p.parse(y, true), Ok(()), "split {split}");
+    for fifth in [false, true] {
+        for split in 0..doc.len() {
+            let mut p = Parser::new([7; 16]);
+            assert!(p.set_fifth_edition_names(fifth));
+            let (x, y) = doc.split_at(split);
+            assert_eq!(p.parse(x, false), Ok(()), "split {split}");
+            assert_eq!(p.parse(y, true), Ok(()), "split {split}");
+        }
     }
 }

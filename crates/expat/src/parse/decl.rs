@@ -433,9 +433,7 @@ impl Parser {
                     if let Some(r) = self.decl_entity {
                         // The shared text's `Arc` is probed for before the
                         // pool keeps the string (D-067).
-                        if i32::try_from(text.len()).is_err()
-                            || (has_block && crate::fallible::probe_arc::<alloc::vec::Vec<u8>>().is_err())
-                        {
+                        if has_block && crate::fallible::probe_arc::<alloc::vec::Vec<u8>>().is_err() {
                             self.finish_current(Pool::EntityValue, false, false)?;
                             return Err(XmlError::NoMemory.into());
                         }
@@ -452,6 +450,11 @@ impl Parser {
                             && let Some(is_param) = info
                         {
                             self.ev_end(enc, Some(s));
+                            // Check if the follow-up cast to (int) would be
+                            // truncating (libexpat 2.11.0).
+                            if text.as_ref().is_some_and(|t| i32::try_from(t.len()).is_err()) {
+                                return Err(XmlError::NoMemory.into());
+                            }
                             let name = try_copy(self.dtd.entity_name(r))?;
                             self.locate(h);
                             h.entity_decl(
@@ -773,9 +776,10 @@ impl Parser {
                     let myindex = self.dtd.next_scaffold_part()?;
                     let el = self.get_element_type(enc, buf, s, nxt)?;
                     let name = try_copy(self.dtd.element_types.key(el).unwrap_or_default())?;
-                    // Detect and prevent integer overflow.
-                    let name_len = u32::try_from(name.len() + 1).unwrap_or(u32::MAX);
-                    if name_len > u32::MAX - self.dtd.content_string_len {
+                    // Detect and prevent integer overflow (`size_t` since
+                    // libexpat 2.11.0).
+                    let name_len = name.len().saturating_add(1);
+                    if name_len > usize::MAX - self.dtd.content_string_len {
                         return Err(XmlError::NoMemory.into());
                     }
                     self.dtd.content_string_len += name_len;
@@ -809,7 +813,7 @@ impl Parser {
                                 .dtd
                                 .scaff_count
                                 .saturating_mul(super::c_layout::XML_CONTENT)
-                                .saturating_add(self.dtd.content_string_len as usize);
+                                .saturating_add(self.dtd.content_string_len);
                             if !self.tracker.t.content_model_malloc(size) {
                                 return Err(XmlError::NoMemory.into());
                             }

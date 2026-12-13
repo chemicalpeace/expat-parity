@@ -963,10 +963,8 @@ impl Parser {
             None => (None, None, 0),
         };
 
-        // Get the attributes from the tokenizer.
-        if self.atts.len() > i32::MAX as usize {
-            return Err(XmlError::NoMemory.into());
-        }
+        // Get the attributes from the tokenizer. (libexpat 2.11.0 dropped
+        // the `INT_MAX` checks of `m_attsSize` here.)
         let mut n = get_atts(enc, buf, att_str, &mut self.atts);
         if n + n_default > self.atts.len() {
             let old = self.atts.len();

@@ -7,8 +7,8 @@
 //! All `unsafe` code of the project outside `expat-capi` lives in the private `ffi` module and
 //! the wrappers below; each block states why it is sound.
 //!
-//! The vendored sources are libexpat `R_2_10_0`
-//! (commit `a70841d9ffa64ddde29ab824ed6305035ebe4c47`), MIT licensed; see
+//! The vendored sources are libexpat `R_2_11_0`
+//! (commit `bbdb35e85b68284cb20ad8876c56e9b80175babb`), MIT licensed; see
 //! `vendor/expat/COPYING` and the repository `NOTICE`.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_uint, c_ushort};
@@ -18,9 +18,9 @@ mod ffi;
 pub mod tok;
 
 /// Upstream release tag of the vendored sources.
-pub const UPSTREAM_TAG: &str = "R_2_10_0";
+pub const UPSTREAM_TAG: &str = "R_2_11_0";
 /// Upstream commit hash of the vendored sources.
-pub const UPSTREAM_COMMIT: &str = "a70841d9ffa64ddde29ab824ed6305035ebe4c47";
+pub const UPSTREAM_COMMIT: &str = "bbdb35e85b68284cb20ad8876c56e9b80175babb";
 
 /// Byte-type tables of the C encodings (`struct normal_encoding::type`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1000,7 +1000,7 @@ mod tests {
 
     #[test]
     fn version_matches_pin() {
-        assert_eq!(expat_version(), "expat_2.10.0");
+        assert_eq!(expat_version(), "expat_2.11.0");
     }
 
     #[test]

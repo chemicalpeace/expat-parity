@@ -1,24 +1,20 @@
 //! Names by the rules of XML 1.0 Fifth Edition, as an option.
 //!
-//! libexpat classifies name characters by the Fourth Edition classes
-//! (Appendix B), restricted to the BMP; the port does the same by default
-//! (see [`crate::naming`]). [`Fifth`] wraps a built-in encoding and
-//! changes only the name predicates to productions \[4\] and \[4a\] of the
-//! Fifth Edition, which accept every name the Fourth Edition accepts and
-//! also characters added to Unicode later, including those outside the
-//! BMP. Everything else (byte types, validity checks, conversion) is the
-//! wrapped encoding's.
-//!
-//! Characters below U+0100 are classified alike by both editions, so the
-//! byte-type tables are shared; the difference lies in multi-byte UTF-8
-//! sequences and in UTF-16 code units of U+0100 and above.
+//! Before libexpat 2.11.0 libexpat classified name characters by the
+//! Fourth Edition classes (Appendix B), restricted to the BMP, and
+//! [`Fifth`] offered the Fifth Edition productions \[4\] and \[4a\] as an
+//! option (D-064). Since 2.11.0 libexpat's own tables and predicates follow
+//! the Fifth Edition, characters outside the BMP included, so [`Fifth`]
+//! classifies exactly as the encoding it wraps (D-069). It wraps a built-in
+//! encoding and changes only the name predicates; everything else (byte
+//! types, validity checks, conversion) is the wrapped encoding's.
 //!
 //! ```
 //! # #[cfg(feature = "internal-api")] {
 //! use expat::internal::tok::{content_tok, Fifth, Normal, Scan, Tok};
 //! // U+0221 is a letter in Unicode 4.0, after the Fourth Edition tables.
 //! let doc = "<\u{221}/>".as_bytes();
-//! assert_eq!(content_tok(&Normal::Utf8, doc, 0).scan, Scan::Invalid);
+//! assert_eq!(content_tok(&Normal::Utf8, doc, 0).scan, Scan::Token(Tok::EmptyElementNoAtts));
 //! let r = content_tok(&Fifth(Normal::Utf8), doc, 0);
 //! assert_eq!(r.scan, Scan::Token(Tok::EmptyElementNoAtts));
 //! # }

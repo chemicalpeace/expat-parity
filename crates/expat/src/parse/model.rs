@@ -173,9 +173,18 @@ impl super::Dtd {
                     children: 0..0,
                 });
             } else {
+                // libexpat 2.11.0: `XML_Content.numchildren` is an
+                // `unsigned int`; a count or a child index that does not
+                // fit makes the model fail.
+                if u32::try_from(sc.childcnt).is_err() {
+                    return Err(crate::heap::NoMemory);
+                }
                 let first = jobs.len();
                 let mut cn = sc.firstchild;
                 for _ in 0..sc.childcnt {
+                    if u32::try_from(cn).is_err() {
+                        return Err(crate::heap::NoMemory);
+                    }
                     jobs.try_push(cn)?;
                     cn = self.scaffold.get(cn).map_or(0, |c| c.nextsib);
                 }

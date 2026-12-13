@@ -283,8 +283,9 @@ fn buffer_api() {
     if let Some(dst) = b.and_then(|b| b.get_mut(..doc.len())) {
         dst.copy_from_slice(doc);
     }
-    // The first buffer is twice INIT_BUFFER_SIZE.
-    assert_eq!(p.buffer_state().buffer_lim, 2048);
+    // The first buffer is INIT_BUFFER_SIZE (twice that before libexpat
+    // 2.11.0).
+    assert_eq!(p.buffer_state().buffer_lim, 1024);
     assert_eq!(p.parse_buffer(&mut ev, 4, true), Status::Ok);
     assert!(p.get_buffer(1).is_none());
     assert_eq!(p.error_code(), Stop::Error(XmlError::Finished));
