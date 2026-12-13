@@ -41,6 +41,9 @@ All notable changes are documented here. The format follows
 - README: a section on the C interface and the drop-in library.
 
 ### Fixed
+- C interface: `XML_ExternalEntityParserCreate` outside a handler can
+  create several parsers, as in libexpat; each takes its parent's state
+  at its first use and keeps the parent busy until it is freed (D-070).
 - `Parser::reset` (`XML_ParserReset`) keeps the input buffer, as
   libexpat does, so a pointer from `XML_GetBuffer` before the reset stays
   valid.
