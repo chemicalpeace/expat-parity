@@ -20,6 +20,7 @@
 #define XML_FreeContentModel oracle_p_XML_FreeContentModel
 #define XML_GetBase oracle_p_XML_GetBase
 #define XML_GetBuffer oracle_p_XML_GetBuffer
+#define XML_GetBuffer64 oracle_p_XML_GetBuffer64
 #define XML_GetCurrentByteCount oracle_p_XML_GetCurrentByteCount
 #define XML_GetCurrentByteCount64 oracle_p_XML_GetCurrentByteCount64
 #define XML_GetCurrentByteIndex oracle_p_XML_GetCurrentByteIndex
@@ -42,7 +43,9 @@
 #define XML_MemMalloc oracle_p_XML_MemMalloc
 #define XML_MemRealloc oracle_p_XML_MemRealloc
 #define XML_Parse oracle_p_XML_Parse
+#define XML_Parse64 oracle_p_XML_Parse64
 #define XML_ParseBuffer oracle_p_XML_ParseBuffer
+#define XML_ParseBuffer64 oracle_p_XML_ParseBuffer64
 #define XML_ParserCreate oracle_p_XML_ParserCreate
 #define XML_ParserCreateNS oracle_p_XML_ParserCreateNS
 #define XML_ParserCreate_MM oracle_p_XML_ParserCreate_MM
