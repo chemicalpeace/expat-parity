@@ -110,6 +110,17 @@ pub fn ucs2_naming(which: Naming, unit: u16) -> bool {
     rc == 1
 }
 
+/// `LITTLE2_IS_NMSTRT_CHAR`/`BIG2_IS_NMSTRT_CHAR` (and the `IS_NAME_CHAR`
+/// of both) on four bytes holding a high and a low surrogate.
+pub fn utf16_pair_naming(big_endian: bool, which: Naming, bytes: [u8; 4]) -> bool {
+    let which = match which {
+        Naming::NameStart => 0,
+        Naming::NameChar => 1,
+    };
+    // SAFETY: `bytes` is four readable bytes, as many as the C macro reads.
+    unsafe { ffi::oracle_utf16_pair_naming(c_int::from(big_endian), which, bytes.as_ptr()) == 1 }
+}
+
 /// The static multi-byte UTF-8 predicates of `xmltok.c`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Utf8Predicate {
@@ -127,6 +138,10 @@ pub enum Utf8Predicate {
     IsInvalid3,
     /// `utf8_isInvalid4`
     IsInvalid4,
+    /// `utf8_isName4`
+    IsName4,
+    /// `utf8_isNmstrt4`
+    IsNmstrt4,
 }
 
 impl Utf8Predicate {
@@ -135,7 +150,7 @@ impl Utf8Predicate {
         match self {
             Utf8Predicate::IsName2 | Utf8Predicate::IsNmstrt2 | Utf8Predicate::IsInvalid2 => 2,
             Utf8Predicate::IsName3 | Utf8Predicate::IsNmstrt3 | Utf8Predicate::IsInvalid3 => 3,
-            Utf8Predicate::IsInvalid4 => 4,
+            Utf8Predicate::IsInvalid4 | Utf8Predicate::IsName4 | Utf8Predicate::IsNmstrt4 => 4,
         }
     }
 }
@@ -151,6 +166,8 @@ pub fn utf8_predicate(pred: Utf8Predicate, bytes: &[u8]) -> Option<bool> {
         Utf8Predicate::IsInvalid2 => 4,
         Utf8Predicate::IsInvalid3 => 5,
         Utf8Predicate::IsInvalid4 => 6,
+        Utf8Predicate::IsName4 => 7,
+        Utf8Predicate::IsNmstrt4 => 8,
     };
     // SAFETY: the shim reads at most `width()` bytes and only after checking
     // that `len` covers them; the pointer/length pair comes from a live slice.

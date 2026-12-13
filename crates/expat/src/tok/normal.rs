@@ -97,7 +97,8 @@ impl Encoding for Normal {
         match n {
             2 => bytes(buf, p).is_some_and(naming::utf8_is_name_char2),
             3 => bytes(buf, p).is_some_and(naming::utf8_is_name_char3),
-            // `utf8_isName4` is `isNever`: libexpat names are BMP-only.
+            // `utf8_isName4` is `utf8_isNmstrt4` (libexpat 2.11.0).
+            4 if self.is_utf8() => bytes(buf, p).is_some_and(naming::utf8_is_name_start4),
             _ => false,
         }
     }
@@ -106,6 +107,7 @@ impl Encoding for Normal {
         match n {
             2 => bytes(buf, p).is_some_and(naming::utf8_is_name_start2),
             3 => bytes(buf, p).is_some_and(naming::utf8_is_name_start3),
+            4 if self.is_utf8() => bytes(buf, p).is_some_and(naming::utf8_is_name_start4),
             _ => false,
         }
     }

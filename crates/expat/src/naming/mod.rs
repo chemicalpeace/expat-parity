@@ -1,14 +1,14 @@
 //! XML name-character classification and UTF-8 validity checks.
 //!
 //! Port of `nametab.h` and of the `UCS2_GET_NAMING`, `UTF8_GET_NAMING2/3` and
-//! `UTF8_INVALID2/3/4` macros of `xmltok.c` (lines 86-195 at `R_2_9_0`).
+//! `UTF8_INVALID2/3/4` macros of `xmltok.c` (at `R_2_11_0`).
 //!
-//! libexpat classifies names with the XML 1.0 *Fourth Edition* (Appendix B)
-//! character classes, restricted to the BMP: 4-byte UTF-8 sequences are
-//! never name characters (`utf8_isName4` is `isNever`). The port keeps that
-//! behaviour by default; it is observable (which documents are
-//! well-formed). The Fifth Edition classes below ([`fifth_is_name_start`],
-//! [`fifth_is_name_char`]) serve the opt-in of `crate::tok::Fifth` (D-064).
+//! Since libexpat 2.11.0 the tables follow the name rules of XML 1.0
+//! *Fifth Edition* (productions \[4\] and \[4a\]), and characters outside
+//! the BMP (U+10000..=U+EFFFF) are name characters too
+//! ([`utf8_is_name_start4`], [`utf16_pair_is_name_start`]). The classes
+//! [`fifth_is_name_start`] and [`fifth_is_name_char`] state the same
+//! productions by code point; they serve `crate::tok::Fifth` (D-064, D-069).
 //!
 //! The multi-byte predicates take fixed-size arrays, so a caller can only
 //! ask about exactly as many bytes as the C macro reads.
@@ -91,6 +91,25 @@ pub fn utf8_is_name_start2(b: [u8; 2]) -> bool {
 /// `utf8_isNmstrt3`.
 pub fn utf8_is_name_start3(b: [u8; 3]) -> bool {
     utf8_naming3(&NMSTRT_PAGES, b)
+}
+
+/// `utf8_isNmstrt4` (also `utf8_isName4`): a 4-byte sequence is a name
+/// character, and may start a name, when its code point lies in
+/// U+10000..=U+EFFFF. Like C, only the two upper bytes are read; the caller
+/// has rejected malformed sequences before.
+pub fn utf8_is_name_start4(b: [u8; 4]) -> bool {
+    let [b0, b1, _, _] = b;
+    let code_point = (u32::from(b0 & 0x07) << 18) | (u32::from(b1 & 0x3F) << 12);
+    (0x1_0000..=0xE_FFFF).contains(&code_point)
+}
+
+/// `LITTLE2_IS_NMSTRT_CHAR`/`BIG2_IS_NMSTRT_CHAR` (also the `IS_NAME_CHAR`
+/// of both): a surrogate pair is a name character, and may start a name,
+/// when its code point lies in U+10000..=U+EFFFF. The caller has checked
+/// that `high` is a high and `low` a low surrogate.
+pub fn utf16_pair_is_name_start(high: u16, low: u16) -> bool {
+    let code_point = (i64::from(high) - 0xD800) * 0x400 + (i64::from(low) - 0xDC00) + 0x1_0000;
+    (0x1_0000..=0xE_FFFF).contains(&code_point)
 }
 
 /// `NameStartChar` of XML 1.0 Fifth Edition (production \[4\]), for a

@@ -67,8 +67,9 @@ fn fifth_edition_accepts_every_fourth_edition_name_character() {
 
 #[test]
 fn fifth_edition_classes() {
-    // U+0221 (Unicode 4.0) and U+10000 (outside the BMP) are new.
-    assert!(!ucs2_is_name_start(0x221));
+    // U+0221 (Unicode 4.0) is a name start in the tables since libexpat
+    // 2.11.0; U+10000 (outside the BMP) is one by code point.
+    assert!(ucs2_is_name_start(0x221));
     assert!(fifth_is_name_start(0x221));
     assert!(fifth_is_name_start(0x1_0000));
     assert!(!fifth_is_name_start(0xF_0000));
@@ -92,4 +93,19 @@ fn utf8_decode_matches_char() {
     assert_eq!(utf8_decode(&[0xC0, 0xAF]), None);
     assert_eq!(utf8_decode(&[0xED, 0xA0, 0x80]), None);
     assert_eq!(utf8_decode(&[0xF4, 0x90, 0x80, 0x80]), None);
+}
+
+/// Since libexpat 2.11.0 the BMP tables are the Fifth Edition productions;
+/// the code-point classes used by `tok::Fifth` agree with them on every
+/// BMP code unit outside the surrogates.
+#[test]
+fn tables_agree_with_fifth_edition_classes() {
+    for unit in 0..=0xFFFFu16 {
+        if (0xD800..=0xDFFF).contains(&unit) {
+            continue;
+        }
+        let c = u32::from(unit);
+        assert_eq!(ucs2_is_name_start(unit), fifth_is_name_start(c), "start {c:#06x}");
+        assert_eq!(ucs2_is_name_char(unit), fifth_is_name_char(c), "char {c:#06x}");
+    }
 }

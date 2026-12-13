@@ -64,6 +64,7 @@ unsafe extern "C" {
     pub(crate) fn oracle_type_table(id: c_int, out: *mut u8) -> c_int;
     pub(crate) fn oracle_ucs2_naming(which: c_int, hi: c_uint, lo: c_uint) -> c_int;
     pub(crate) fn oracle_utf8_predicate(pred: c_int, p: *const u8, len: usize) -> c_int;
+    pub(crate) fn oracle_utf16_pair_naming(big: c_int, which: c_int, p: *const u8) -> c_int;
     pub(crate) fn oracle_utf8_encode(c: c_int, out: *mut u8) -> c_int;
     pub(crate) fn oracle_utf16_encode(c: c_int, out: *mut c_ushort) -> c_int;
     pub(crate) fn oracle_siphash24(
