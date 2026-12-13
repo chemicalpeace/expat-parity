@@ -2220,3 +2220,37 @@ recorded in DIVERGENCES.md.
   installs. The size of the parser structure with a four-byte
   `unsigned long` (1088) is computed and still to be confirmed on the
   Windows CI job.
+
+## D-070 Several external entity parsers created outside a handler (2026-12-13)
+
+- **Problem.** libexpat lets `XML_ExternalEntityParserCreate` be called
+  outside the external entity reference handler any number of times. In
+  the C interface such a parser borrowed its parent's Rust parser from
+  creation (D-060), so a second call returned `NULL`. CPython's
+  `test_pyexpat.ParentParserLifetimeTest.test_parent_parser_outlives_its_subparsers__multiple`
+  creates two this way. The approach follows a pull request on a fork of
+  this repository, which was not merged.
+- **Decision.** Such a parser takes its parent's state at its first use,
+  not at creation:
+  - Creation still makes the Rust child once, to check that it can be
+    made and to copy its settings (base, reparse deferral, stopper), then
+    drops it and keeps the context and encoding (`Core::Pending`). The
+    parent lists its pending parsers.
+  - The first call that reaches the Rust parser (a parsing call, a
+    setting, a position query) makes the child again from the parent's
+    current state and keeps the parent busy until `XML_ParserFree`, as
+    D-060 did from creation.
+  - Freeing the parent first closes the parsers not used yet: their
+    parsing calls fail with `XML_ERROR_FINISHED`, as for a parser closed
+    when its handler returns.
+  - `Core::Closed` no longer holds a placeholder `Parser`, whose creation
+    could not fail gracefully under allocation failure (D-065).
+- **Remaining differences from libexpat.** A pending parser sees what the
+  parent declared between its creation and its first use, where libexpat
+  copies at creation. While one such parser holds the parent, the parent
+  and its other such parsers refuse parsing calls. Inside the handler,
+  one external entity parser can be open at a time, as before.
+- **Tests.** `several_external_entity_parsers_outside_a_handler` and
+  `freeing_the_parent_closes_its_unused_external_entity_parsers` in
+  `crates/expat-capi/src/tests.rs`; the existing external entity test no
+  longer expects a second parser to be refused.

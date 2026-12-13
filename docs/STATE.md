@@ -6,6 +6,9 @@ state change. Read with `docs/DECISIONS.md` and `git log`.
 ## Snapshot
 
 - **Target:** libexpat 2.11.0 (`R_2_11_0`, `bbdb35e85b68284cb20ad8876c56e9b80175babb`) — frozen (D-001; moved from 2.9.0 by D-042 on 2026-11-13 and from 2.10.0 by D-069 on 2026-12-13).
+- **External entity parsers outside a handler (D-070):** several can be
+  created, as in libexpat; each takes its parent's state at its first
+  use.
 - **2.11.0 parity (branch `libexpat-2.11.0`, D-069):** oracle re-vendored
   at 2.11.0; the port follows CVE-2026-124317 (closes Q-5) and
   CVE-2026-134703, the Fifth Edition names, the `size_t` migration, the
