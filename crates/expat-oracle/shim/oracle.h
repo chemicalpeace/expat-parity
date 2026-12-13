@@ -299,7 +299,7 @@ int oracle_buffer_run(const unsigned char *doc, size_t len, const int *ops,
 int oracle_core_run(const unsigned char *prog, size_t len, unsigned char **out,
                     size_t *out_len);
 /* poolBytesToAllocateFor and offsetof(BLOCK, s). */
-size_t oracle_pool_bytes_to_allocate_for(int block_size);
+size_t oracle_pool_bytes_to_allocate_for(size_t block_size);
 size_t oracle_block_header_size(void);
 /* hash() of xmlparse.c for a parser with this 16-byte salt; *ulong_bits is
  * the width of the C `unsigned long` result. */

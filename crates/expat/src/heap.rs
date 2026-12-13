@@ -26,10 +26,11 @@
 /// Size of a C pointer (`sizeof(NAMED *)`): one slot of a hash table.
 pub const POINTER_SIZE: usize = core::mem::size_of::<usize>();
 
-/// `offsetof(BLOCK, s)` for `struct block { struct block *next; int size;
-/// XML_Char s[]; }` with a one-byte `XML_Char` (D-002): a pointer and a C
-/// `int`, without padding before the character array.
-pub const BLOCK_HEADER_SIZE: usize = POINTER_SIZE + 4;
+/// `offsetof(BLOCK, s)` for `struct block { struct block *next; size_t
+/// size; XML_Char s[]; }` with a one-byte `XML_Char` (D-002): a pointer and
+/// a `size_t` (an `int` before libexpat 2.11.0), without padding before the
+/// character array.
+pub const BLOCK_HEADER_SIZE: usize = POINTER_SIZE + core::mem::size_of::<usize>();
 
 /// The allocation failed (C: `MALLOC`/`REALLOC` returned `NULL`; the parser
 /// reports `XML_ERROR_NO_MEMORY`).

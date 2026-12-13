@@ -707,7 +707,7 @@ oracle_core_run(const unsigned char *prog, size_t len, unsigned char **out,
 }
 
 size_t
-oracle_pool_bytes_to_allocate_for(int block_size) {
+oracle_pool_bytes_to_allocate_for(size_t block_size) {
   return poolBytesToAllocateFor(block_size);
 }
 

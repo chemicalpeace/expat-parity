@@ -62,7 +62,7 @@ use crate::heap::{BLOCK_HEADER_SIZE, Heap, NoMemory};
 use crate::tok::{ConvertResult, Encoding};
 
 /// `INIT_BLOCK_SIZE`: size of the first block, in `XML_Char`s.
-pub const INIT_BLOCK_SIZE: i32 = 1024;
+pub const INIT_BLOCK_SIZE: usize = 1024;
 
 /// A string in a pool: `len` characters at offset `start` of block `block`
 /// (blocks are numbered from the oldest in use, which is also how long
@@ -81,15 +81,14 @@ pub struct PoolStr {
 /// One `BLOCK`: `size` characters of storage.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Block {
-    /// `s`; its length is the C `size` (an `int`, so at most `i32::MAX`).
+    /// `s`; its length is the C `size` (a `size_t` since libexpat 2.11.0).
     s: Vec<u8>,
 }
 
 impl Block {
     /// The C `size` field.
-    fn size(&self) -> i32 {
-        // The length comes from a positive `i32` (see `grow`).
-        i32::try_from(self.s.len()).unwrap_or(i32::MAX)
+    fn size(&self) -> usize {
+        self.s.len()
     }
 }
 
@@ -109,21 +108,10 @@ pub struct StringPool {
 }
 
 /// `poolBytesToAllocateFor`: the size of the allocation that holds a block
-/// of `block_size` characters, or 0 when it cannot be represented (the C
-/// function computes it in `int`).
-pub fn bytes_to_allocate_for(block_size: i32) -> usize {
-    if block_size <= 0 {
-        return 0;
-    }
-    // `sizeof(XML_Char)` is 1, so `blockSize * stretch` cannot overflow.
-    // C adds the header in `size_t` and converts the sum to `int`.
-    let Ok(size) = usize::try_from(block_size) else {
-        return 0;
-    };
-    match BLOCK_HEADER_SIZE.checked_add(size) {
-        Some(total) if i32::try_from(total).is_ok() => total,
-        _ => 0,
-    }
+/// of `block_size` characters, or 0 when it does not fit in a `size_t`
+/// (libexpat 2.11.0 computes it in `size_t`; `sizeof(XML_Char)` is 1).
+pub fn bytes_to_allocate_for(block_size: usize) -> usize {
+    BLOCK_HEADER_SIZE.checked_add(block_size).unwrap_or(0)
 }
 
 impl StringPool {
@@ -240,7 +228,7 @@ impl StringPool {
                 self.ptr = 0;
                 return Ok(());
             }
-            if i64::try_from(used).unwrap_or(i64::MAX) < i64::from(free_size) {
+            if used < free_size {
                 self.blocks.try_room(1)?;
                 if let Some(mut b) = self.free_blocks.pop() {
                     // C copies `end - start` characters (the current string
@@ -260,11 +248,8 @@ impl StringPool {
         }
         if !self.is_null() && self.start == 0 {
             // Enlarge the newest block in place: it holds only the current
-            // string. C: `(int)((unsigned)(end - start) * 2U)`.
-            let block_size = u32::try_from(used).unwrap_or(u32::MAX).wrapping_mul(2) as i32;
-            if block_size < 0 {
-                return Err(NoMemory);
-            }
+            // string. C refuses `end - start > SIZE_MAX / 2`.
+            let block_size = used.checked_mul(2).ok_or(NoMemory)?;
             let bytes = bytes_to_allocate_for(block_size);
             if bytes == 0 {
                 return Err(NoMemory);
@@ -272,7 +257,7 @@ impl StringPool {
             let Some(head) = self.blocks.last_mut() else {
                 return Err(NoMemory);
             };
-            let new_len = usize::try_from(block_size).unwrap_or(0);
+            let new_len = block_size;
             // The Rust memory first, so that a refusal of the global
             // allocator leaves the heap's record unchanged (D-061).
             head.s.try_room(new_len.saturating_sub(head.s.len()))?;
@@ -281,9 +266,7 @@ impl StringPool {
             }
             head.s.resize(new_len, 0);
         } else {
-            let Ok(mut block_size) = i32::try_from(used) else {
-                return Err(NoMemory);
-            };
+            let mut block_size = used;
             if block_size < INIT_BLOCK_SIZE {
                 block_size = INIT_BLOCK_SIZE;
             } else {
@@ -296,7 +279,7 @@ impl StringPool {
             // The Rust memory first (D-061): the block, a slot for it, and
             // room on the free list for every block, so that `clear` never
             // allocates.
-            let s = try_filled(0, usize::try_from(block_size).unwrap_or(0))?;
+            let s = try_filled(0, block_size)?;
             self.blocks.try_room(1)?;
             self.free_blocks.try_room(self.blocks.len() + 1)?;
             if !heap.alloc(bytes) {
@@ -498,9 +481,9 @@ impl StringPool {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PoolLayout {
     /// Sizes of the blocks in use, oldest first.
-    pub blocks: Vec<i32>,
+    pub blocks: Vec<usize>,
     /// Sizes of the free blocks, the next to be reused last.
-    pub free_blocks: Vec<i32>,
+    pub free_blocks: Vec<usize>,
     /// `(start, ptr)` in the newest block, `None` for `NULL`.
     pub cursor: Option<(usize, usize)>,
 }

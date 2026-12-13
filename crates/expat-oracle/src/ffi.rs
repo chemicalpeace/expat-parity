@@ -208,7 +208,7 @@ unsafe extern "C" {
         out: *mut *mut u8,
         out_len: *mut usize,
     ) -> c_int;
-    pub(crate) fn oracle_pool_bytes_to_allocate_for(block_size: c_int) -> usize;
+    pub(crate) fn oracle_pool_bytes_to_allocate_for(block_size: usize) -> usize;
     pub(crate) fn oracle_buffer_run(
         doc: *const u8,
         len: usize,

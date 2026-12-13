@@ -945,7 +945,7 @@ fn buffer_run_impl(
 }
 
 /// `poolBytesToAllocateFor(block_size)` of `xmlparse.c`.
-pub fn pool_bytes_to_allocate_for(block_size: i32) -> usize {
+pub fn pool_bytes_to_allocate_for(block_size: usize) -> usize {
     // SAFETY: pure function of an integer.
     unsafe { ffi::oracle_pool_bytes_to_allocate_for(block_size) }
 }

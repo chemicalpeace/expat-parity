@@ -37,11 +37,10 @@ impl Heap for Recorder {
 
 #[test]
 fn bytes_to_allocate_for_bounds() {
-    assert_eq!(bytes_to_allocate_for(0), 0);
-    assert_eq!(bytes_to_allocate_for(-1), 0);
+    assert_eq!(bytes_to_allocate_for(0), BLOCK_HEADER_SIZE);
     assert_eq!(bytes_to_allocate_for(1024), BLOCK_HEADER_SIZE + 1024);
-    let last = i32::MAX - i32::try_from(BLOCK_HEADER_SIZE).unwrap_or(0);
-    assert_eq!(bytes_to_allocate_for(last), i32::MAX as usize);
+    let last = usize::MAX - BLOCK_HEADER_SIZE;
+    assert_eq!(bytes_to_allocate_for(last), usize::MAX);
     assert_eq!(bytes_to_allocate_for(last + 1), 0);
 }
 

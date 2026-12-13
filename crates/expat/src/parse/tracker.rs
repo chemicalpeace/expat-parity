@@ -679,7 +679,7 @@ impl PoolShadow {
             }
         }
         if !self.blocks.is_empty() && self.start == 0 {
-            let block_size = used.checked_mul(2).filter(|&s| s <= i64::from(i32::MAX)).ok_or(NoMemory)?;
+            let block_size = used.checked_mul(2).ok_or(NoMemory)?;
             let old = self.end();
             if !heap.realloc(block_bytes(old), block_bytes(block_size)) {
                 return Err(NoMemory);
@@ -691,7 +691,7 @@ impl PoolShadow {
             let block_size = if used < INIT_BLOCK_SIZE {
                 INIT_BLOCK_SIZE
             } else {
-                used.checked_mul(2).filter(|&s| s <= i64::from(i32::MAX)).ok_or(NoMemory)?
+                used.checked_mul(2).ok_or(NoMemory)?
             };
             if !heap.alloc(block_bytes(block_size)) {
                 return Err(NoMemory);
