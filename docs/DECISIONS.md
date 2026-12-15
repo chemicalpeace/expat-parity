@@ -2299,3 +2299,32 @@ recorded in DIVERGENCES.md.
   its file-mapping input path against the drop-in library.
 - **Remaining.** Linux only, as the drop-in build.
 
+## D-073 libexpat's debug environment variables are not read (2026-12-15)
+
+- **Problem.** libexpat reads four environment variables at parser
+  creation (`getDebugLevel`, `xmlparse.c`) and then prints diagnostics to
+  standard error: `EXPAT_ACCOUNTING_DEBUG` (amplification counters and the
+  bytes each step adds), `EXPAT_ENTITY_DEBUG` (entity open and close with
+  depth and sizes), `EXPAT_MALLOC_DEBUG` (allocation tracker) and
+  `EXPAT_ENTROPY_DEBUG` (the hash salt). The port did not mention them.
+- **Decision.** Do not read them, in the crate or in the C interface, and
+  document it as a difference (README, "Differences from libexpat"; crate
+  docs):
+  - The crate is `no_std` and does no I/O; reading the environment and
+    writing to standard error would add both to every program that uses
+    it.
+  - The output is diagnostic only: in libexpat the result, error code
+    and position do not depend on it. Its lines name `xmlparse.c` source
+    lines and pointer values, which the port cannot give in a form that
+    matches libexpat.
+  - The C interface could print an equivalent from the counters the port
+    already has (`Parser::amplification_counts`); this is left until a
+    user needs it.
+- **Also.** The README section "Limitations" becomes "Differences from
+  libexpat", written for a reader of the C interface: it lists only what
+  differs, moves what libexpat shares (no I/O, unfixed upstream issues,
+  amplification limits) out of the list, and puts the Rust API notes in a
+  subsection of their own. The crate docs no longer say that a failure of
+  the system allocator aborts the process while parsing (out of date since
+  D-061).
+

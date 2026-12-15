@@ -7,7 +7,7 @@ fuzzing against the vendored C reference. The crate is published as `expat`.
 > **Status: `0.1.0-beta.3`, experimental.** This is an early-use MVP: the
 > parser core (tokenizer, prolog, content, namespaces, DTD, internal
 > entities, allocation limits) is ported and compared with libexpat, but the public
-> API covers only part of libexpat's (see [Limitations](#limitations)), may
+> API covers only part of libexpat's (see [Differences from libexpat](#differences-from-libexpat)), may
 > change before 0.1.0, and has not been used in production. See
 > [`docs/STATE.md`](https://github.com/chemicalpeace/expat-parity/blob/main/docs/STATE.md)
 > for exactly what is done.
@@ -109,56 +109,51 @@ from the 2.11.0 sources and linked against it, gives the same
 archives for Linux x86_64 and aarch64 are attached to the GitHub
 releases (D-068). The C interface is not published as a crate.
 
-## Limitations
+## Differences from libexpat
 
-What `0.1.0-beta.3` does not do, or does differently from libexpat:
+The port aims to behave as libexpat 2.11.0 does. What differs, as seen by
+a program that uses the C interface (`expat.h`, the drop-in library):
 
-- **Callbacks:** nine events — start and end element, character data,
-  processing instruction, comment, CDATA section start and end, namespace
-  declaration start and end — and the default handler
-  (`Handler::default_data`, `XML_SetDefaultHandler`), which receives the
-  rest of the document as written; `Handler::event_text` gives each
-  event's text for `XML_DefaultCurrent`. The XML declaration, the
-  document type declaration, entity, unparsed entity, notation, element
-  type and attribute-list declarations, and skipped entities have their
-  own events (`Handler::xml_decl` to `Handler::skipped_entity`), with
-  `Parser::set_base` for the base passed to them. Besides libexpat's
-  built-in encodings (UTF-8, UTF-16, UTF-16BE, UTF-16LE, ISO-8859-1,
-  US-ASCII), `Handler::unknown_encoding` describes any other encoding with
-  an `EncodingInfo` (`XML_SetUnknownEncodingHandler`); its converter may
-  be called a different number of times than in libexpat.
-- **Positions:** the position of each event is reported to
-  `Handler::position` when `Events::position` is set, and the position
-  between calls is `Parser::current_line`, `current_column` and
-  `current_byte_index`. With `Events::input_context`,
-  `Handler::input_context` receives the event's place in the input buffer
-  and its byte count (`XML_GetInputContext`, `XML_GetCurrentByteCount`;
-  between calls `Parser::input_context` and `current_byte_count`), and
-  with `Events::id_attribute`, `Handler::id_attribute` receives the index
-  of the `ID` attribute before each start element
-  (`XML_GetIdAttributeIndex`).
-- **Stop and resume:** a handler stops the parse through a `Stopper`
-  (`Parser::stopper`, `XML_StopParser`) and `Parser::resume` continues it
-  (`XML_ResumeParser`). A suspended call returns `Ok(())` and
-  `Parser::is_suspended` reports the suspension, where libexpat returns
-  `XML_STATUS_SUSPENDED`. A refused stop does not change
-  `Parser::error_code`. `Parser::reset` prepares the parser for another
-  document (`XML_ParserReset`).
-- **External entities and DTDs are not loaded by the parser.** The crate
-  does no I/O. With `Events::external_entity_ref` on,
-  `Handler::external_entity_ref` receives each reference and may parse
-  the entity's bytes, obtained by the program, with the `ExternalParser`
-  that `ExternalEntities::create` returns (`XML_ExternalEntityParserCreate`).
-  Without it the parser behaves as libexpat does when no
-  `XML_SetExternalEntityRefHandler` is set. `Handler::not_standalone` is
-  `XML_SetNotStandaloneHandler`.
-- **Amplification limits** start at libexpat 2.11.0's defaults and are set
-  as in libexpat (`Parser::set_billion_laughs_maximum_amplification` and
-  the other setters, or `Stopper` from inside a handler, which takes
-  effect from the next token). The parser counts its allocations as
-  libexpat does and refuses with `ErrorCode::NoMemory` or
-  `ErrorCode::AmplificationLimitBreach` where libexpat does; this is
-  checked in the differential tests, but not in production use.
+- **Platforms.** The drop-in library is built for Linux only; library
+  names and symbol versioning for macOS and Windows are not set up.
+- **Internal functions.** Functions that are not declared in `expat.h`
+  are not provided. The 13 tests of libexpat's `tests/runtests` that call
+  them fail (`crates/expat-capi/tests/runtests-white-box.txt`).
+- **Debug environment variables.** `EXPAT_ACCOUNTING_DEBUG`,
+  `EXPAT_ENTITY_DEBUG`, `EXPAT_MALLOC_DEBUG` and `EXPAT_ENTROPY_DEBUG`
+  are ignored: nothing is written to standard error (D-073). Results,
+  error codes and positions do not depend on them in libexpat either.
+- **Memory functions.** With `XML_ParserCreate_MM`, the program's
+  `malloc_fcn`, `realloc_fcn` and `free_fcn` are called where libexpat
+  calls them, with the same sizes, and a failing call fails the parse
+  where libexpat's would (D-060). The parser's own data, including the
+  buffer `XML_GetBuffer` returns, is held in memory from the Rust
+  allocator. After `XML_ParserReset`, the calls can differ from
+  libexpat's, because the parser does not keep its internal tables as
+  libexpat does.
+- **Out of memory.** A failing allocation makes parsing, creating,
+  resetting or configuring a parser fail as in libexpat (D-061, D-065).
+  For a few small blocks the port reserves memory first and then
+  allocates; if another thread takes the memory in between, the process
+  can abort (D-067).
+- **External entity parsers.** Inside the external entity reference
+  handler, one external entity parser can be open at a time. A parser
+  created outside the handler takes its parent's state at its first use
+  rather than at creation, and while it is in use the parent and the
+  other such parsers refuse parsing calls (D-070).
+- **Unknown encodings.** The converter of an encoding described by
+  `XML_SetUnknownEncodingHandler` may be called a different number of
+  times than in libexpat (D-057).
+- **xmlwf** is not included. libexpat's own `xmlwf` can be built against
+  the drop-in library (`scripts/xmltest-check.sh`, D-072).
+- **Undefined behaviour in libexpat** is not reproduced. One case is
+  known: the accounting of a name cut off at the end of the buffer after
+  the root element (Q-4 in `docs/DIVERGENCES.md`); it is visible only
+  through libexpat's testing functions and accounting debug output.
+
+Shared with libexpat, listed here because they matter when parsing
+untrusted input:
+
 - **Unfixed upstream security issues.** This crate follows libexpat 2.11.0
   (including its fixes for CVE-2026-115506, CVE-2026-124317 and
   CVE-2026-134703), and libexpat 2.11.0 still has security issues that upstream lists as
@@ -172,29 +167,53 @@ What `0.1.0-beta.3` does not do, or does differently from libexpat:
   not time, so they do not guarantee bounded processing time. When parsing
   untrusted input, limit its size and the time spent parsing it in your
   application.
-- **Out of memory.** While parsing, a failure of the system allocator
-  makes the parse fail with `ErrorCode::NoMemory`, as in libexpat
-  (D-061). Creating, resetting and configuring a parser report it too
-  (`Parser::try_with_options`; through the C interface `NULL`,
-  `XML_STATUS_ERROR` or `XML_FALSE`, D-065). Stable Rust has no fallible
-  `Arc` or `Box` constructor: for the few small reference-count blocks and
-  closures the port reserves a block of the same size first and reports
-  the failure when that reservation fails (D-067). Another thread taking
-  the memory between the reservation and the allocation can still make
-  the process abort.
+- **Amplification limits** start at libexpat 2.11.0's defaults and are
+  set with the same functions. They are checked against libexpat in the
+  differential tests.
+
+Other notes:
+
 - **Performance** was measured on one aarch64 Linux VM and once on a
   GitHub-hosted x86_64 Linux runner: the port reached 0.68x-1.24x and
   0.54x-0.99x of libexpat 2.10.0 built with clang `-O2`, slowest on UTF-16
   input (`docs/REPORT.md`, "Benchmarks"); not measured again against
   2.11.0. macOS and Windows are not
   measured.
-- **Names** follow libexpat 2.11.0: the XML 1.0 Fifth Edition rules,
-  including characters outside the Basic Multilingual Plane. The earlier
-  option `Parser::set_fifth_edition_names` (D-064) is deprecated and no
-  longer changes anything (D-069).
 - **MSRV:** Rust 1.99 (edition 2024).
 
-These are deferred, with no commitment to implement them.
+### Rust API
+
+The `expat` crate gives the same parser through a Rust API. It has no C
+types and does no I/O, as libexpat itself does no I/O: external entities
+and DTDs are read by the program and passed to the parser.
+
+- **Events.** Each libexpat handler is a method of the `Handler` trait
+  (`Handler::start_element` for `XML_SetStartElementHandler`, and so on,
+  up to `Handler::skipped_entity`), and `Handler::default_data` is the
+  default handler. Handlers receive UTF-8. `Parser::set_base` is
+  `XML_SetBase`, and `Handler::unknown_encoding` describes any other
+  encoding with an `EncodingInfo`.
+- **Positions.** With `Events::position`, `Handler::position` receives
+  each event's position; between calls `Parser::current_line`,
+  `current_column` and `current_byte_index` give it. `Events::input_context`
+  and `Events::id_attribute` enable `Handler::input_context`
+  (`XML_GetInputContext`, `XML_GetCurrentByteCount`) and
+  `Handler::id_attribute` (`XML_GetIdAttributeIndex`).
+- **Stop and resume.** A handler stops the parse through a `Stopper`
+  (`XML_StopParser`) and `Parser::resume` continues it. A suspended call
+  returns `Ok(())` and `Parser::is_suspended` reports it, where libexpat
+  returns `XML_STATUS_SUSPENDED`. A refused stop does not change
+  `Parser::error_code`. `Parser::reset` is `XML_ParserReset`.
+- **External entities.** With `Events::external_entity_ref`,
+  `Handler::external_entity_ref` receives each reference and may parse
+  the entity's bytes with the `ExternalParser` that
+  `ExternalEntities::create` returns (`XML_ExternalEntityParserCreate`).
+  `Handler::not_standalone` is `XML_SetNotStandaloneHandler`.
+- **Names** follow libexpat 2.11.0 (XML 1.0 Fifth Edition).
+  `Parser::set_fifth_edition_names` (D-064) is deprecated and no longer
+  changes anything (D-069).
+- **Out of memory** is reported by `Parser::try_with_options` at
+  creation and by `ErrorCode::NoMemory` while parsing.
 
 ## Repository layout
 

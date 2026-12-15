@@ -3,7 +3,7 @@
 //! reference by differential testing and fuzzing.
 //!
 //! **`0.1.0-beta.3` is experimental**: an early-use MVP whose public API
-//! covers only part of libexpat's (see [Limitations](#limitations)) and
+//! covers only part of libexpat's (see [Differences from libexpat](#differences-from-libexpat)) and
 //! may change before 0.1.0.
 //!
 //! [`Parser`] parses a document fed in one or more pieces, with the
@@ -45,7 +45,7 @@
 //! (hash flooding); use bytes from a cryptographic random source for
 //! untrusted documents.
 //!
-//! # Limitations
+//! # Differences from libexpat
 //!
 //! - The events of [`Events`], the default handler, the declaration
 //!   events, external entity references and encodings described by the
@@ -67,9 +67,14 @@
 //!   refuses with [`ErrorCode::NoMemory`] or
 //!   [`ErrorCode::AmplificationLimitBreach`] where libexpat does (checked
 //!   by the differential tests).
-//! - When the system allocator itself fails, Rust's allocation-error
-//!   handler runs (by default the process aborts); libexpat would return
-//!   `XML_ERROR_NO_MEMORY`.
+//! - When the system allocator fails while parsing, the parse fails with
+//!   [`ErrorCode::NoMemory`], as in libexpat; [`Parser::try_with_options`]
+//!   reports it at creation. For a few small blocks the crate reserves
+//!   memory first and then allocates; if another thread takes the memory
+//!   in between, Rust's allocation-error handler runs (by default the
+//!   process aborts).
+//! - libexpat's debug environment variables (`EXPAT_ACCOUNTING_DEBUG` and
+//!   the others) are not read; the crate writes nothing to standard error.
 //! - MSRV: Rust 1.99.
 //!
 //! # Features
