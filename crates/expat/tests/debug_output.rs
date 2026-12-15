@@ -114,7 +114,7 @@ fn source_locations_name_the_port() {
     let (got, _) = collect(2, 1, DOC, None);
     assert!(
         got.iter()
-            .all(|l| l.contains("parse/") && l.contains(".rs:"))
+            .all(|l| (l.contains("parse/") || l.contains("parse\\")) && l.contains(".rs:"))
     );
 }
 
