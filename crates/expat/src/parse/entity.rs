@@ -155,6 +155,7 @@ impl Parser {
             e.has_more = true;
             e.processed = 0;
         }
+        self.debug_entity_open(r);
         let open = OpenEntity {
             entity: r,
             start_tag_level: self.tag_level,
@@ -189,7 +190,17 @@ impl Parser {
 
     /// Removes the head of a list (C: `entity->open = false`, unlink, put
     /// the structure on `m_freeEntities`).
+    #[track_caller]
     fn close_entity(&mut self, ty: EntityType) -> Option<OpenEntity> {
+        let head = match ty {
+            EntityType::Internal => self.open_internal_entities.last(),
+            EntityType::Attribute => self.open_attribute_entities.last(),
+            EntityType::Value => self.open_value_entities.last(),
+        }
+        .map(|o| o.entity);
+        if let Some(r) = head {
+            self.debug_entity_close(r);
+        }
         let o = match ty {
             EntityType::Internal => self.open_internal_entities.pop(),
             EntityType::Attribute => self.open_attribute_entities.pop(),
@@ -565,6 +576,7 @@ impl Parser {
         self.dtd.param_entity_read = false;
         if open {
             self.set_entity_open(r, true);
+            self.debug_entity_open(r);
         }
         let (base, system_id, public_id) = match self.dtd.entity(r) {
             Some(e) => (
@@ -582,6 +594,7 @@ impl Parser {
             public_id.as_deref(),
         );
         if open {
+            self.debug_entity_close(r);
             self.set_entity_open(r, false);
         }
         if !ok {

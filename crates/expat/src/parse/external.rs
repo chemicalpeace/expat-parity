@@ -405,6 +405,13 @@ impl Parser {
         child.prolog_state.in_entity_value = self.prolog_state.in_entity_value;
         child.decl_element_type = self.decl_element_type;
         child.accounting = self.accounting;
+        // The root parser's output and entity statistics, one level
+        // further away from it.
+        child.debug = self.debug.as_deref().and_then(|d| {
+            let mut d = d.clone();
+            d.level = d.level.saturating_add(1);
+            crate::fallible::try_box(d).ok()
+        });
         child.is_child = true;
         match context {
             Some(context) => {
@@ -470,6 +477,11 @@ impl Parser {
         }
         self.tracker.t = t;
         self.accounting = child.accounting;
+        if let (Some(d), Some(c)) = (self.debug.as_deref_mut(), child.debug.as_deref()) {
+            d.count_ever_opened = c.count_ever_opened;
+            d.current_depth = c.current_depth;
+            d.maximum_depth_seen = c.maximum_depth_seen;
+        }
     }
 
     /// `XML_ParserFree` (`xmlparse.c` 1865-1942) on the allocation
@@ -696,7 +708,7 @@ impl Parser {
         let next = r.next.unwrap_or(start);
         match r.scan {
             Scan::Token(Tok::Bom) => {
-                if !self.diff_tolerated(r.scan, next - start, Account::Direct) {
+                if !self.diff_tolerated(r.scan, buf, start, next, Account::Direct) {
                     return Err(XmlError::AmplificationLimitBreach.into());
                 }
                 // If we are at the end of the buffer, this would cause the
@@ -792,9 +804,9 @@ impl Parser {
             }
             _ => {}
         }
-        self.processor = Processor::Content;
+        self.processor = Processor::ExternalEntityContent;
         self.tag_level = 1;
-        self.content_processor(h, buf, start, end_ptr)
+        self.external_entity_content_processor(h, buf, start, end_ptr)
     }
 
     /// `doContent` while the encoding of an external entity is still the
@@ -810,6 +822,7 @@ impl Parser {
         next_ptr: &mut usize,
         have_more: bool,
         start_tag_level: i32,
+        account: Account,
     ) -> Result<(), Stop> {
         self.event_ptr = Some(s);
         let r = init_scan_names(&init, self.fifth_edition_names, State::Content, buf, s);
@@ -817,7 +830,7 @@ impl Parser {
             // Detected after all: the regular path.
             self.enc = Enc::Known(k);
             let k = self.known_enc(k);
-            return with_enc!(k, e => self.do_content(h, e, start_tag_level, buf, s, next_ptr, have_more, Account::Direct));
+            return with_enc!(k, e => self.do_content(h, e, start_tag_level, buf, s, next_ptr, have_more, account));
         }
         let next = r.scanned.next.unwrap_or(s);
         self.event_end_ptr = Some(next);
@@ -914,7 +927,7 @@ impl Parser {
                     return self.entity_value_processor(h, buf, next, next_ptr);
                 }
                 Scan::Token(Tok::Bom) => {
-                    if !self.diff_tolerated(r.scan, next - s, Account::Direct) {
+                    if !self.diff_tolerated(r.scan, buf, s, next, Account::Direct) {
                         return Err(XmlError::AmplificationLimitBreach.into());
                     }
                     *next_ptr = next;
@@ -1013,7 +1026,7 @@ impl Parser {
             // doProlog does not accept a BOM in an external subset: skip it
             // and account for its bytes.
             let next = r.next.unwrap_or(s);
-            if !self.diff_tolerated(r.scan, next - s, Account::Direct) {
+            if !self.diff_tolerated(r.scan, buf, s, next, Account::Direct) {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }
             s = next;
@@ -1079,7 +1092,7 @@ impl Parser {
         *start = None;
         let r = ignore_section_tok(enc, buf, s);
         let next = r.next.unwrap_or(s);
-        if !self.diff_tolerated(r.scan, next.saturating_sub(s), Account::Direct) {
+        if !self.diff_tolerated(r.scan, buf, s, next, Account::Direct) {
             return Err(XmlError::AmplificationLimitBreach.into());
         }
         self.ev_end(enc, Some(next));

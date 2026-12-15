@@ -2301,6 +2301,10 @@ recorded in DIVERGENCES.md.
 
 ## D-073 libexpat's debug environment variables are not read (2026-12-15)
 
+- **Superseded in part by D-074**: `EXPAT_ACCOUNTING_DEBUG` and
+  `EXPAT_ENTITY_DEBUG` are read by the C interface since D-074;
+  `EXPAT_MALLOC_DEBUG` and `EXPAT_ENTROPY_DEBUG` stay unread.
+
 - **Problem.** libexpat reads four environment variables at parser
   creation (`getDebugLevel`, `xmlparse.c`) and then prints diagnostics to
   standard error: `EXPAT_ACCOUNTING_DEBUG` (amplification counters and the
@@ -2328,3 +2332,50 @@ recorded in DIVERGENCES.md.
   the system allocator aborts the process while parsing (out of date since
   D-061).
 
+## D-074 EXPAT_ACCOUNTING_DEBUG and EXPAT_ENTITY_DEBUG output (2026-12-15)
+
+- **Problem.** D-073 left libexpat's debug output out. Its main use is
+  diagnosing a document refused by the amplification limit without having
+  the document: the user sets the two variables and sends the output,
+  which shows each counted token and each entity opened, closed and sized.
+  A user of the drop-in library could not do that.
+- **Decision.** Produce the same lines:
+  - The crate keeps doing no I/O and does not read the environment.
+    `Parser::set_debug_output(Some(DebugOutput::new(accounting_level,
+    entity_level, id, sink)))` sends each line to a function; external
+    entity parsers created afterwards report through it (one level further
+    from the root parser, as in libexpat).
+  - The C interface reads `EXPAT_ACCOUNTING_DEBUG` and
+    `EXPAT_ENTITY_DEBUG` as libexpat's `getDebugLevel` does (`strtoul`,
+    base 10, 0 for anything else) when a parser is created
+    (`XML_ParserCreate`, `XML_ParserCreateNS`, `XML_ParserCreate_MM`) or
+    reset, and writes the lines to standard error. The parser handle
+    stands where libexpat prints the root parser's address.
+  - The lines have libexpat's format (`accountingReportStats`,
+    `accountingReportDiff`, `entityTrackingReportStats`), levels and
+    escaping (`unsignedCharToPrintable`). The source location names the
+    port's file and line (`parse/content.rs:362`, taken with
+    `#[track_caller]`) instead of `xmlparse.c`.
+  - The entity statistics (`m_entity_stats`: entities ever opened, depth,
+    maximum depth) are only kept while the entity level is not 0; nothing
+    else reads them. The size computation of D-069 reports `START` and
+    `STOP` and counts its depth as libexpat's does.
+  - `externalEntityContentProcessor` is a processor of its own again
+    (`Processor::ExternalEntityContent`, `XML_ACCOUNT_ENTITY_EXPANSION`);
+    as in libexpat, an external entity parser returns to
+    `contentProcessor` (`XML_ACCOUNT_DIRECT`) after an internal entity or
+    a CDATA section. The counts did not depend on it (an external entity
+    parser's bytes are never direct); the `DIR`/`EXP` label does.
+- **Check.** `scripts/debug-output-check.sh` (CI, after
+  `xmltest-check.sh`) builds a second `xmlwf` with libexpat 2.11.0 itself
+  and parses each document of the W3C suite with both programs at the
+  highest levels, once as is and once with external entities (`-p`):
+  6156 runs, identical standard error apart from the parser address and
+  the source location. `crates/expat/tests/debug_output.rs` checks the
+  Rust API against libexpat's lines for one document.
+- **Remaining.** `EXPAT_MALLOC_DEBUG` and `EXPAT_ENTROPY_DEBUG` are not
+  read (the hash salt comes from the program or the C interface's own
+  source; the allocation tracker output is not ported). Where divergence
+  Q-4 applies (D-029), the accounting lines after that token differ as
+  the counters do. With output on, each line is built in memory from the
+  Rust allocator.

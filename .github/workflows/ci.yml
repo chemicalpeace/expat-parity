@@ -37,6 +37,8 @@ jobs:
         run: scripts/runtests-check.sh
       - name: libexpat's xmlwf and run-xmltest against the drop-in library
         run: scripts/xmltest-check.sh
+      - name: Debug output against libexpat's
+        run: scripts/debug-output-check.sh
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check

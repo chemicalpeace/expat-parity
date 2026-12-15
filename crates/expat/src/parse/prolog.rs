@@ -313,7 +313,7 @@ impl Parser {
                 .prolog_state
                 .token_role(Scan::Token(t), enc, buf, s, next);
             if !matches!(role, Role::InstanceStart | Role::XmlDecl | Role::TextDecl)
-                && !self.diff_tolerated(Scan::Token(t), next - s, account)
+                && !self.diff_tolerated(Scan::Token(t), buf, s, next, account)
             {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }
@@ -429,7 +429,7 @@ impl Parser {
         next: usize,
         general_text: bool,
     ) -> Result<bool, Stop> {
-        if !self.diff_tolerated(Scan::Token(Tok::XmlDecl), next - s, Account::Direct)
+        if !self.diff_tolerated(Scan::Token(Tok::XmlDecl), buf, s, next, Account::Direct)
         {
             return Err(XmlError::AmplificationLimitBreach.into());
         }

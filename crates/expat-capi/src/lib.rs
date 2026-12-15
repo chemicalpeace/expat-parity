@@ -1498,10 +1498,90 @@ unsafe fn c_bytes<'a>(s: *const XML_Char) -> Option<&'a [u8]> {
 }
 
 fn create(options: Options) -> XML_Parser {
-    match Parser::try_with_options(salt(), options) {
+    let handle = match Parser::try_with_options(salt(), options) {
         Some(p) => XML_ParserStruct::own(p).map_or(std::ptr::null_mut(), into_handle),
         None => std::ptr::null_mut(),
+    };
+    install_debug_output(handle);
+    handle
+}
+
+/// `getDebugLevel(name, 0)`: the value of the environment variable `name`
+/// as `strtoul(value, &end, 10)` reads it, or 0 when it is unset, empty,
+/// out of range or followed by anything else.
+fn debug_level(name: &str) -> u64 {
+    let Some(value) = std::env::var_os(name) else {
+        return 0;
+    };
+    let bytes = value.as_encoded_bytes();
+    let mut i = 0;
+    while bytes
+        .get(i)
+        .is_some_and(|b| matches!(b, b' ' | b'\t' | b'\n' | 0x0B | 0x0C | b'\r'))
+    {
+        i += 1;
     }
+    let negative = match bytes.get(i) {
+        Some(b'-') => {
+            i += 1;
+            true
+        }
+        Some(b'+') => {
+            i += 1;
+            false
+        }
+        _ => false,
+    };
+    let digits = bytes.get(i..).unwrap_or_default();
+    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
+        return 0;
+    }
+    let mut n: c_ulong = 0;
+    for &d in digits {
+        let Some(m) = n
+            .checked_mul(10)
+            .and_then(|m| m.checked_add(c_ulong::from(d - b'0')))
+        else {
+            return 0; // `ERANGE`
+        };
+        n = m;
+    }
+    let n = if negative { n.wrapping_neg() } else { n };
+    #[allow(clippy::useless_conversion)] // reason: `unsigned long` is 32 bits on Windows.
+    u64::from(n)
+}
+
+/// Gives the parser behind `handle` the `stderr` output of
+/// `EXPAT_ACCOUNTING_DEBUG` and `EXPAT_ENTITY_DEBUG` when either is set
+/// to a level above 0, as libexpat's `parserInit` does (D-074). The
+/// parser's address stands in the lines where libexpat prints its own.
+fn install_debug_output(handle: XML_Parser) {
+    if handle.is_null() {
+        return;
+    }
+    let accounting = debug_level("EXPAT_ACCOUNTING_DEBUG");
+    let entities = debug_level("EXPAT_ENTITY_DEBUG");
+    // SAFETY: `handle` is a live handle that nothing else uses yet.
+    let Some(s) = (unsafe { state(handle) }) else {
+        return;
+    };
+    let output = if accounting == 0 && entities == 0 {
+        None
+    } else {
+        let Some(sink) = try_arc(|line: &str| {
+            use std::io::Write;
+            let _ = std::io::stderr().write_all(line.as_bytes());
+        }) else {
+            return;
+        };
+        Some(expat::DebugOutput::new(
+            accounting,
+            entities,
+            handle as usize,
+            sink,
+        ))
+    };
+    let _ = s.with_parser(|p| p.set_debug_output(output));
 }
 
 /// `b.to_vec()`, or `None` instead of aborting when the system allocator
@@ -3266,6 +3346,8 @@ pub unsafe extern "C" fn XML_ParserReset(
     if s.with_parser(|p| p.reset(name, salt())) != Some(true) {
         return 0;
     }
+    // `parserInit` reads the debug levels again.
+    install_debug_output(parser);
     #[cfg(feature = "testing")]
     {
         let on = testing::reparse_deferral_default();
@@ -3376,7 +3458,9 @@ pub unsafe extern "C" fn XML_ParserCreate_MM(
     };
     state.mem.set(mem);
     state.suite.replace(Some(suite));
-    into_handle(state)
+    let handle = into_handle(state);
+    install_debug_output(handle);
+    handle
 }
 
 /// `XML_FeatureEnum`.

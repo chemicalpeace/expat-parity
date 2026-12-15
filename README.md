@@ -119,10 +119,11 @@ a program that uses the C interface (`expat.h`, the drop-in library):
 - **Internal functions.** Functions that are not declared in `expat.h`
   are not provided. The 13 tests of libexpat's `tests/runtests` that call
   them fail (`crates/expat-capi/tests/runtests-white-box.txt`).
-- **Debug environment variables.** `EXPAT_ACCOUNTING_DEBUG`,
-  `EXPAT_ENTITY_DEBUG`, `EXPAT_MALLOC_DEBUG` and `EXPAT_ENTROPY_DEBUG`
-  are ignored: nothing is written to standard error (D-073). Results,
-  error codes and positions do not depend on them in libexpat either.
+- **Debug environment variables.** `EXPAT_ACCOUNTING_DEBUG` and
+  `EXPAT_ENTITY_DEBUG` print the same lines to standard error as in
+  libexpat, except that the source location names the port's file and
+  line (`parse/content.rs:362`) instead of `xmlparse.c` (D-074).
+  `EXPAT_MALLOC_DEBUG` and `EXPAT_ENTROPY_DEBUG` are not read (D-073).
 - **Memory functions.** With `XML_ParserCreate_MM`, the program's
   `malloc_fcn`, `realloc_fcn` and `free_fcn` are called where libexpat
   calls them, with the same sizes, and a failing call fails the parse

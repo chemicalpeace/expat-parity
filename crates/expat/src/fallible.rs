@@ -138,6 +138,18 @@ pub fn try_arc<T>(value: T) -> Result<alloc::sync::Arc<T>, NoMemory> {
     Ok(alloc::sync::Arc::new(value))
 }
 
+/// `Box::new(value)` that reports a failure of the system allocator
+/// instead of aborting, as far as stable Rust allows (see [`try_arc`]).
+pub fn try_box<T>(value: T) -> Result<alloc::boxed::Box<T>, NoMemory> {
+    if core::mem::size_of::<T>() > 0 {
+        let mut probe: Vec<u8> = Vec::new();
+        probe
+            .try_reserve_exact(core::mem::size_of::<T>())
+            .map_err(|_| NoMemory)?;
+    }
+    Ok(alloc::boxed::Box::new(value))
+}
+
 /// The reservation [`try_arc`] makes before `Arc::new`, for a caller that
 /// creates the `Arc<T>` itself right after it.
 pub fn probe_arc<T>() -> Result<(), NoMemory> {

@@ -672,6 +672,19 @@ impl Parser {
         self.inner.bytes_scanned
     }
 
+    /// Sends libexpat's `EXPAT_ACCOUNTING_DEBUG` and `EXPAT_ENTITY_DEBUG`
+    /// diagnostic lines to the function in `output`, or stops them with
+    /// `None` (the default). The crate never reads the environment; the C
+    /// interface builds the output from those variables. External entity
+    /// parsers created afterwards report through the same output.
+    /// `Err` when the allocation for it fails.
+    pub fn set_debug_output(
+        &mut self,
+        output: Option<crate::DebugOutput>,
+    ) -> Result<(), crate::heap::NoMemory> {
+        self.inner.set_debug_output(output)
+    }
+
     /// The factor set with
     /// [`Parser::set_billion_laughs_maximum_amplification`].
     pub fn billion_laughs_maximum_amplification(&self) -> f32 {
