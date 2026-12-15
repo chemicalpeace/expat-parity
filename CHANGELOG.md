@@ -5,6 +5,10 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- ClusterFuzzLite fuzzing in CI (D-071): `.clusterfuzzlite/` and two
+  workflows, one on pull requests (10 minutes) and one daily (1 hour).
+
 ## [0.1.0-beta.3] - 2026-12-13
 
 ### Security

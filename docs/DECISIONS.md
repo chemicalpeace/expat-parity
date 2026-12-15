@@ -2254,3 +2254,23 @@ recorded in DIVERGENCES.md.
   `freeing_the_parent_closes_its_unused_external_entity_parsers` in
   `crates/expat-capi/src/tests.rs`; the existing external entity test no
   longer expects a second parser to be refused.
+
+## D-071 ClusterFuzzLite in CI (2026-12-15)
+
+- **Problem.** The fuzz targets ran only as a 60-second smoke per target
+  (`fuzz-smoke` job) and in manual runs. A request to add the project to
+  OSS-Fuzz is open and may take long or be declined.
+- **Decision.** Run ClusterFuzzLite on GitHub Actions:
+  - `.clusterfuzzlite/` (Dockerfile, build.sh, project.yaml) builds the
+    six cargo-fuzz targets with AddressSanitizer in
+    `gcr.io/oss-fuzz-base/base-builder-rust`, with the committed corpora
+    as seed corpora and the limits of `scripts/fuzz-smoke.sh`
+    (`max_len` 65536, `rss_limit_mb` 2048).
+  - `cflite_pr.yml`: pull requests touching code, 10 minutes in total.
+  - `cflite_batch.yml`: daily at 03:00 UTC, one hour in total.
+  - No storage repository: corpora are not kept between runs; each run
+    starts from the committed ones.
+- **Remaining.** No UndefinedBehaviorSanitizer or coverage reports; the
+  build does not use the OSS-Fuzz helper locally (no Docker), so the first
+  workflow run is the build test.
+

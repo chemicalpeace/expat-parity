@@ -118,6 +118,17 @@ check; with these inputs it does. Not a libFuzzer merge: the other units
 found by the Part 2 runs are not added. No personal data (fixed ASCII
 documents).
 
+## Continuous fuzzing (ClusterFuzzLite)
+
+`.clusterfuzzlite/` builds the targets of `fuzz/` with AddressSanitizer in
+the OSS-Fuzz Rust image (D-071). `.github/workflows/cflite_pr.yml` fuzzes
+pull requests that touch the code for 10 minutes in total;
+`.github/workflows/cflite_batch.yml` runs every day for one hour, starting
+from the committed corpora. Both can also be started by hand
+(`workflow_dispatch`). A crash fails the job and its reproducer is kept as
+a workflow artifact. Corpora found by these runs are not stored between
+runs.
+
 ## Run logs
 
 `docs/fuzz-logs/<module>/` keeps the libFuzzer output of the runs reported
