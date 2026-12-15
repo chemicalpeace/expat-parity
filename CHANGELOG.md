@@ -13,6 +13,13 @@ All notable changes are documented here. The format follows
   W3C XML Conformance Test Suite; the log must equal libexpat's
   `tests/xmltest.log.expected`. Runs in CI.
 
+### Changed
+- README: the section "Limitations" is now "Differences from libexpat",
+  written for readers of the C interface, with the Rust API notes in a
+  subsection (D-073). libexpat's debug environment variables
+  (`EXPAT_ACCOUNTING_DEBUG`, `EXPAT_ENTITY_DEBUG`, `EXPAT_MALLOC_DEBUG`,
+  `EXPAT_ENTROPY_DEBUG`) are documented as not read.
+
 ## [0.1.0-beta.3] - 2026-12-13
 
 ### Security
