@@ -38,7 +38,8 @@ at D-069).
 `scripts/build-dropin.sh` builds it as `libexpat.so.1` with libexpat's
 headers, and libexpat 2.11.0's own test suite passes against that library
 except for 13 tests of libexpat internals (`scripts/runtests-check.sh`,
-D-060, D-069).
+D-060, D-069). libexpat's `xmlwf`, linked against it, gives libexpat's
+expected `run-xmltest` log (`scripts/xmltest-check.sh`, D-072).
 `XML_ParserCreate_MM` receives every allocator call libexpat makes.
 
 Remaining:

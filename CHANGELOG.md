@@ -8,6 +8,10 @@ All notable changes are documented here. The format follows
 ### Added
 - ClusterFuzzLite fuzzing in CI (D-071): `.clusterfuzzlite/` and two
   workflows, one on pull requests (10 minutes) and one daily (1 hour).
+- `scripts/xmltest-check.sh` (D-072): builds libexpat 2.11.0's `xmlwf`
+  against the drop-in library and runs libexpat's `run-xmltest` over the
+  W3C XML Conformance Test Suite; the log must equal libexpat's
+  `tests/xmltest.log.expected`. Runs in CI.
 
 ## [0.1.0-beta.3] - 2026-12-13
 
