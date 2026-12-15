@@ -102,7 +102,10 @@ port, which builds as a drop-in replacement for libexpat 2.11.0 on Linux:
 program built against libexpat runs against it with `LD_LIBRARY_PATH`.
 libexpat 2.11.0's own test suite (`tests/runtests`) passes against it
 except 13 tests that call libexpat internals rather than `expat.h`
-(`scripts/runtests-check.sh`, D-060). From 0.1.0-beta.2, prebuilt
+(`scripts/runtests-check.sh`, D-060). libexpat's `xmlwf` program, built
+from the 2.11.0 sources and linked against it, gives the same
+`run-xmltest` log as libexpat (`tests/xmltest.log.expected`: 1493 passed,
+8 expected failures; `scripts/xmltest-check.sh`, D-072). From 0.1.0-beta.2, prebuilt
 archives for Linux x86_64 and aarch64 are attached to the GitHub
 releases (D-068). The C interface is not published as a crate.
 

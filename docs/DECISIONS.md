@@ -2276,3 +2276,26 @@ recorded in DIVERGENCES.md.
   build does not use the OSS-Fuzz helper locally (no Docker), so the first
   workflow run is the build test.
 
+## D-072 libexpat's xmlwf and run-xmltest against the drop-in library (2026-12-15)
+
+- **Problem.** The drop-in library was checked with libexpat's
+  `tests/runtests` (D-060) and the port with the W3C suite through the
+  Rust harness (D-059), but not with libexpat's own `xmlwf` program and
+  its `run-xmltest` target, which is how libexpat itself runs the W3C
+  suite.
+- **Decision.** `scripts/xmltest-check.sh` downloads the libexpat 2.11.0
+  release and `xmlts20130923.zip` (the archive libexpat's build uses),
+  checks both SHA-256 sums, builds `xmlwf` from the release sources
+  (`xmlwf.c`, `xmlfile.c`, `codepage.c`, `unixfilemap.c` and the `xcs.c`
+  string helpers) with the drop-in `expat.h`, links it only against the
+  drop-in `libexpat.so.1` (checked with `ldd`), runs the release's
+  `tests/xmltest.sh` and `fix-xmltest-log.sh`, and compares the log with
+  `tests/xmltest.log.expected` as `make run-xmltest` does. The script
+  runs in the `check` CI job after `runtests-check.sh`.
+- **Result.** The log is identical to libexpat's expected log: 1493
+  passed, and the same 8 failures libexpat expects (one canonical output
+  difference, one missing DTD file and six documents not reported as not
+  well-formed). This also exercises `xmlwf`'s canonical output (`-d`) and
+  its file-mapping input path against the drop-in library.
+- **Remaining.** Linux only, as the drop-in build.
+
