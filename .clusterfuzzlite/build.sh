@@ -1,8 +1,10 @@
 #!/bin/bash -eu
 # Builds the cargo-fuzz targets of fuzz/ for ClusterFuzzLite (D-071).
-# The repository pins a stable toolchain; cargo-fuzz needs the nightly
-# toolchain that the base-builder-rust image provides.
+# The repository pins a stable toolchain; cargo-fuzz needs a nightly one.
+# The image's pinned nightly is older than the crates' rust-version, so
+# the current nightly installed by the Dockerfile is used.
 rm -f rust-toolchain.toml
+export RUSTUP_TOOLCHAIN=nightly
 cd fuzz
 cargo fuzz build -O
 for target in $(cargo fuzz list); do

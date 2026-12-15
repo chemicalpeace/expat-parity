@@ -2265,7 +2265,9 @@ recorded in DIVERGENCES.md.
     six cargo-fuzz targets with AddressSanitizer in
     `gcr.io/oss-fuzz-base/base-builder-rust`, with the committed corpora
     as seed corpora and the limits of `scripts/fuzz-smoke.sh`
-    (`max_len` 65536, `rss_limit_mb` 2048).
+    (`max_len` 65536, `rss_limit_mb` 2048). The image's pinned nightly
+    (rustc 1.91) is older than the crates' `rust-version`, so the
+    Dockerfile installs the current nightly and build.sh selects it.
   - `cflite_pr.yml`: pull requests touching code, 10 minutes in total.
   - `cflite_batch.yml`: daily at 03:00 UTC, one hour in total.
   - No storage repository: corpora are not kept between runs; each run
