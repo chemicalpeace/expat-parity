@@ -1506,14 +1506,54 @@ fn create(options: Options) -> XML_Parser {
     handle
 }
 
+/// The value of the environment variable `name` copied into `buf`, or
+/// `None` when it is unset or longer than `buf`. Reads the environment
+/// without allocating, as libexpat's `getenv` does, so that a parser
+/// created while the system allocator fails still returns normally
+/// (D-065, D-074); `std::env::var_os` allocates on Windows.
+fn env_value<'b>(name: &CStr, buf: &'b mut [u8; 64]) -> Option<&'b [u8]> {
+    #[cfg(windows)]
+    {
+        unsafe extern "system" {
+            fn GetEnvironmentVariableA(name: *const c_char, buffer: *mut u8, size: u32) -> u32;
+        }
+        let size = u32::try_from(buf.len()).ok()?;
+        // SAFETY: `name` is NUL-terminated and `buf` has `size` bytes.
+        let n = unsafe { GetEnvironmentVariableA(name.as_ptr(), buf.as_mut_ptr(), size) };
+        // 0: unset (or empty); `size` or more: the space needed, too long.
+        if n == 0 || n >= size {
+            return None;
+        }
+        buf.get(..usize::try_from(n).ok()?)
+    }
+    #[cfg(not(windows))]
+    {
+        unsafe extern "C" {
+            fn getenv(name: *const c_char) -> *const c_char;
+        }
+        // SAFETY: `name` is NUL-terminated; the result is NULL or a
+        // NUL-terminated string, copied before anything else runs here.
+        let value = unsafe { getenv(name.as_ptr()) };
+        if value.is_null() {
+            return None;
+        }
+        // SAFETY: non-NULL and NUL-terminated, as above.
+        let bytes = unsafe { CStr::from_ptr(value) }.to_bytes();
+        let dest = buf.get_mut(..bytes.len())?;
+        dest.copy_from_slice(bytes);
+        Some(dest)
+    }
+}
+
 /// `getDebugLevel(name, 0)`: the value of the environment variable `name`
 /// as `strtoul(value, &end, 10)` reads it, or 0 when it is unset, empty,
-/// out of range or followed by anything else.
-fn debug_level(name: &str) -> u64 {
-    let Some(value) = std::env::var_os(name) else {
+/// out of range or followed by anything else. A value longer than 63
+/// bytes counts as unset.
+fn debug_level(name: &CStr) -> u64 {
+    let mut buf = [0u8; 64];
+    let Some(bytes) = env_value(name, &mut buf) else {
         return 0;
     };
-    let bytes = value.as_encoded_bytes();
     let mut i = 0;
     while bytes
         .get(i)
@@ -1559,8 +1599,8 @@ fn install_debug_output(handle: XML_Parser) {
     if handle.is_null() {
         return;
     }
-    let accounting = debug_level("EXPAT_ACCOUNTING_DEBUG");
-    let entities = debug_level("EXPAT_ENTITY_DEBUG");
+    let accounting = debug_level(c"EXPAT_ACCOUNTING_DEBUG");
+    let entities = debug_level(c"EXPAT_ENTITY_DEBUG");
     // SAFETY: `handle` is a live handle that nothing else uses yet.
     let Some(s) = (unsafe { state(handle) }) else {
         return;

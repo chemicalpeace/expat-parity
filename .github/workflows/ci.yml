@@ -45,6 +45,8 @@ jobs:
 
   test:
     name: test (${{ matrix.os }})
+    # A hung test fails the job after two hours instead of six.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -81,6 +83,8 @@ jobs:
 
   coverage:
     name: coverage (${{ matrix.os }})
+    # A hung test fails the job after two hours instead of six.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:

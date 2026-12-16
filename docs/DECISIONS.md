@@ -2379,3 +2379,11 @@ recorded in DIVERGENCES.md.
   Q-4 applies (D-029), the accounting lines after that token differ as
   the counters do. With output on, each line is built in memory from the
   Rust allocator.
+- **Reading the variables (2026-12-16)**: the C interface reads them
+  with `getenv` (on Windows `GetEnvironmentVariableA`) into a 64-byte
+  buffer on the stack, not with `std::env::var_os`, which allocates on
+  Windows: a parser created while the system allocator fails must still
+  return normally (D-065), and the system allocation failure tests hung
+  on Windows until the job's six-hour limit. A value longer than 63
+  bytes counts as unset. The test and coverage jobs now stop after two
+  hours.
