@@ -52,6 +52,7 @@ mod accounting;
 pub mod c_layout;
 mod content;
 mod control;
+mod debug;
 mod decl;
 mod dtd;
 mod entity;
@@ -67,6 +68,7 @@ mod unknown;
 mod tests;
 
 pub use accounting::{Account, Accounting};
+pub use debug::DebugOutput;
 pub use tracker::{AllocTracker, MemorySuite, PoolShadow, TableShadow, Tracker, TrackerEvent, TrackerHeap, CREATION_CHARGE, TRACKER_SIZES};
 pub use dtd::{
     AttributeId, Binding, BindingId, DefaultAttribute, Dtd, ElementType, Entity, EntityRef, Prefix,
@@ -423,6 +425,9 @@ pub(crate) enum Processor {
     /// `ignoreSectionProcessor`
     IgnoreSection,
     Content,
+    /// `externalEntityContentProcessor`: content of an external entity,
+    /// counted as `XML_ACCOUNT_ENTITY_EXPANSION`.
+    ExternalEntityContent,
     CdataSection,
     Epilog,
     /// `internalEntityProcessor`
@@ -578,6 +583,9 @@ pub struct Parser {
     pub(crate) dtd: Dtd,
     /// `m_accounting`
     pub(crate) accounting: Accounting,
+    /// The `EXPAT_ACCOUNTING_DEBUG` and `EXPAT_ENTITY_DEBUG` output
+    /// (D-074), with `m_entity_stats`; `None` = both off.
+    pub(crate) debug: Option<alloc::boxed::Box<DebugOutput>>,
 
     // Declarations (module 11).
     /// `m_curBase` (`XML_SetBase`, public API).
@@ -729,6 +737,7 @@ impl Parser {
             empty_tag_name: Vec::new(),
             dtd: Dtd::new(),
             accounting: Accounting::default(),
+            debug: None,
             cur_base: None,
             doctype_name: None,
             doctype_sysid: None,
@@ -873,6 +882,9 @@ impl Parser {
         fresh.ns_triplets = self.ns_triplets;
         fresh.accounting.maximum_amplification_factor = self.accounting.maximum_amplification_factor;
         fresh.accounting.activation_threshold_bytes = self.accounting.activation_threshold_bytes;
+        // `parserInit` reads the debug levels again and zeroes the entity
+        // statistics.
+        fresh.debug = self.debug.as_deref().and_then(|d| crate::fallible::try_box(d.fresh()).ok());
         let _ = fresh.tracker.t.set_maximum_amplification(self.tracker.t.maximum_amplification_factor);
         let _ = fresh.tracker.t.set_activation_threshold(self.tracker.t.activation_threshold_bytes);
         // `moveToFreeBindingList`: C keeps every binding, with its URI
@@ -1099,18 +1111,143 @@ impl Parser {
         Ok(())
     }
 
-    /// `accountingDiffTolerated` for this parser: an external entity
-    /// parser's bytes are never direct (`isDirect` needs the root parser),
-    /// they count as indirect.
+    /// `accountingDiffTolerated` for the token `buf[from..to]` read by
+    /// this parser: an external entity parser's bytes are never direct
+    /// (`isDirect` needs the root parser), they count as indirect. A
+    /// refusal is reported as `accountingOnAbort` at the caller's line.
     #[inline]
-    pub(crate) fn diff_tolerated(&mut self, tok: crate::tok::Scan, bytes: usize, account: Account) -> bool {
+    #[track_caller]
+    pub(crate) fn diff_tolerated(
+        &mut self,
+        tok: crate::tok::Scan,
+        buf: &[u8],
+        from: usize,
+        to: usize,
+        account: Account,
+    ) -> bool {
         self.apply_pending();
-        let account = if self.is_child && account == Account::Direct {
+        let counted = if self.is_child && account == Account::Direct {
             Account::EntityExpansion
         } else {
             account
         };
-        self.accounting.diff_tolerated(tok, bytes, account)
+        let bytes = to.saturating_sub(from);
+        if self.debug.is_none() {
+            return self.accounting.diff_tolerated(tok, bytes, counted);
+        }
+        let before = (self.accounting.count_bytes_direct, self.accounting.count_bytes_indirect);
+        let ok = self.accounting.diff_tolerated(tok, bytes, counted);
+        let after = (self.accounting.count_bytes_direct, self.accounting.count_bytes_indirect);
+        let loc = core::panic::Location::caller();
+        let skipped = account == Account::None
+            || matches!(
+                tok,
+                crate::tok::Scan::Invalid
+                    | crate::tok::Scan::Partial
+                    | crate::tok::Scan::PartialChar
+                    | crate::tok::Scan::None
+            );
+        if let Some(d) = self.debug.as_deref() {
+            // An overflow of the counter returns before the report.
+            if !skipped && (ok || before != after) {
+                let c = self.debug_counts(0);
+                debug::report_diff(d, &c, buf.get(from..to).unwrap_or_default(), bytes, account == Account::Direct, loc);
+            }
+            if !ok {
+                let c = self.debug_counts(0);
+                debug::report_abort(d, &c, loc);
+            }
+        }
+        ok
+    }
+
+    /// The counters `accountingReportStats` shows, with
+    /// `extra_indirect_bytes` folded in.
+    pub(crate) fn debug_counts(&self, extra_indirect_bytes: u64) -> debug::Counts {
+        debug::Counts {
+            direct: self.accounting.count_bytes_direct,
+            indirect: self.accounting.count_bytes_indirect.saturating_add(extra_indirect_bytes),
+            amplification: self.accounting.amplification_with(extra_indirect_bytes),
+        }
+    }
+
+    /// `accountingOnAbort(parser, extra_indirect_bytes, __LINE__)` outside
+    /// [`Parser::diff_tolerated`].
+    #[track_caller]
+    pub(crate) fn debug_abort(&self, extra_indirect_bytes: u64) {
+        if let Some(d) = self.debug.as_deref() {
+            let c = self.debug_counts(extra_indirect_bytes);
+            debug::report_abort(d, &c, core::panic::Location::caller());
+        }
+    }
+
+    /// `entityTrackingReportStats` for the entity `r` (`action` is one of
+    /// `"OPEN "`, `"CLOSE"`, `"START"`, `"STOP "`).
+    #[track_caller]
+    pub(crate) fn debug_entity(&self, r: EntityRef, action: &str) {
+        let Some(d) = self.debug.as_deref() else {
+            return;
+        };
+        let (is_param, scanned, text_len, expanded) = match self.dtd.entity(r) {
+            Some(e) => (
+                e.is_param,
+                e.scan_pos,
+                e.text.as_ref().map_or(0, |t| t.len()),
+                e.expanded_size,
+            ),
+            None => (false, 0, 0, 0),
+        };
+        let view = debug::EntityView {
+            name: self.dtd.entity_name(r),
+            is_param,
+            scanned,
+            text_len,
+            expanded,
+        };
+        debug::report_entity(d, &view, action, core::panic::Location::caller());
+    }
+
+    /// `entityTrackingOnOpen`.
+    #[track_caller]
+    pub(crate) fn debug_entity_open(&mut self, r: EntityRef) {
+        if let Some(d) = self.debug.as_deref_mut() {
+            debug::count_open(d);
+            self.debug_entity(r, "OPEN ");
+        }
+    }
+
+    /// `entityTrackingOnClose`.
+    #[track_caller]
+    pub(crate) fn debug_entity_close(&mut self, r: EntityRef) {
+        if self.debug.is_some() {
+            self.debug_entity(r, "CLOSE");
+            if let Some(d) = self.debug.as_deref_mut() {
+                debug::count_shallower(d);
+            }
+        }
+    }
+
+    /// `currentDepth++` of the entity statistics.
+    pub(crate) fn debug_deeper(&mut self) {
+        if let Some(d) = self.debug.as_deref_mut() {
+            debug::count_deeper(d);
+        }
+    }
+
+    /// `currentDepth--` of the entity statistics.
+    pub(crate) fn debug_shallower(&mut self) {
+        if let Some(d) = self.debug.as_deref_mut() {
+            debug::count_shallower(d);
+        }
+    }
+
+    /// Sets or removes the diagnostic output (D-074).
+    pub fn set_debug_output(&mut self, output: Option<DebugOutput>) -> Result<(), crate::heap::NoMemory> {
+        self.debug = match output {
+            Some(d) => Some(crate::fallible::try_box(d)?),
+            None => None,
+        };
+        Ok(())
     }
 
     /// `countBytesDirect`, the denominator of both amplification checks.
@@ -2056,6 +2193,7 @@ impl Parser {
             Processor::EntityValue => self.entity_value_processor(h, buf, start, end_ptr),
             Processor::IgnoreSection => self.ignore_section_processor(h, buf, start, end_ptr),
             Processor::Content => self.content_processor(h, buf, start, end_ptr),
+            Processor::ExternalEntityContent => self.external_entity_content_processor(h, buf, start, end_ptr),
             Processor::CdataSection => self.cdata_section_processor(h, buf, start, end_ptr),
             Processor::Epilog => self.epilog_processor(h, buf, start, end_ptr),
             // `internalEntityProcessor` ignores `s`, `end` and `nextPtr`.

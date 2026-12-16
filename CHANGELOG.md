@@ -13,12 +13,19 @@ All notable changes are documented here. The format follows
   W3C XML Conformance Test Suite; the log must equal libexpat's
   `tests/xmltest.log.expected`. Runs in CI.
 
+- `EXPAT_ACCOUNTING_DEBUG` and `EXPAT_ENTITY_DEBUG` (D-074): the C
+  interface reads them when a parser is created or reset and writes
+  libexpat's diagnostic lines to standard error, with the port's own
+  source file and line. In the Rust API, `Parser::set_debug_output` sends
+  the same lines to a function; the crate still does no I/O.
+  `scripts/debug-output-check.sh` compares the output with libexpat's
+  over the W3C suite in CI.
+
 ### Changed
 - README: the section "Limitations" is now "Differences from libexpat",
   written for readers of the C interface, with the Rust API notes in a
-  subsection (D-073). libexpat's debug environment variables
-  (`EXPAT_ACCOUNTING_DEBUG`, `EXPAT_ENTITY_DEBUG`, `EXPAT_MALLOC_DEBUG`,
-  `EXPAT_ENTROPY_DEBUG`) are documented as not read.
+  subsection (D-073). `EXPAT_MALLOC_DEBUG` and
+  `EXPAT_ENTROPY_DEBUG` are documented as not read.
 
 ## [0.1.0-beta.3] - 2026-12-13
 

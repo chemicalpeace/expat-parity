@@ -40,6 +40,8 @@ headers, and libexpat 2.11.0's own test suite passes against that library
 except for 13 tests of libexpat internals (`scripts/runtests-check.sh`,
 D-060, D-069). libexpat's `xmlwf`, linked against it, gives libexpat's
 expected `run-xmltest` log (`scripts/xmltest-check.sh`, D-072).
+`EXPAT_ACCOUNTING_DEBUG` and `EXPAT_ENTITY_DEBUG` give libexpat's lines,
+with the port's source locations (`scripts/debug-output-check.sh`, D-074).
 `XML_ParserCreate_MM` receives every allocator call libexpat makes.
 
 Remaining:

@@ -73,8 +73,11 @@
 //!   memory first and then allocates; if another thread takes the memory
 //!   in between, Rust's allocation-error handler runs (by default the
 //!   process aborts).
-//! - libexpat's debug environment variables (`EXPAT_ACCOUNTING_DEBUG` and
-//!   the others) are not read; the crate writes nothing to standard error.
+//! - The crate does not read libexpat's debug environment variables and
+//!   writes nothing to standard error. The lines of
+//!   `EXPAT_ACCOUNTING_DEBUG` and `EXPAT_ENTITY_DEBUG` can be sent to a
+//!   function with [`Parser::set_debug_output`]; the C interface does that
+//!   from the environment.
 //! - MSRV: Rust 1.99.
 //!
 //! # Features
@@ -96,8 +99,8 @@ pub use api::{Error, ErrorCode, Options, Parser, Stopper};
 pub use entities::{ExternalEntities, ExternalParser};
 pub use handler::{Events, Handler};
 pub use parse::{
-    ContentModel, ContentNode, ContentQuant, ContentType, ConvertFn, EncodingInfo, MemorySuite,
-    ParamEntityParsing, Parsing as ParsingStatus, ReleaseFn,
+    ContentModel, ContentNode, ContentQuant, ContentType, ConvertFn, DebugOutput, EncodingInfo,
+    MemorySuite, ParamEntityParsing, Parsing as ParsingStatus, ReleaseFn,
 };
 
 /// Declares an internal module that is private by default and public under

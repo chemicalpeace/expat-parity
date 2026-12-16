@@ -96,10 +96,10 @@ enum DataIn {
 }
 
 impl Parser {
-    /// `contentProcessor` and `externalEntityContentProcessor`: `doContent`,
-    /// then `storeRawNames` after a successful one (the port's tags keep
-    /// their raw names anyway; the tracker charges the copy where C makes
-    /// it, D-034 stage 5).
+    /// `contentProcessor`: `doContent` with `XML_ACCOUNT_DIRECT`, then
+    /// `storeRawNames` after a successful one (the port's tags keep their
+    /// raw names anyway; the tracker charges the copy where C makes it,
+    /// D-034 stage 5).
     pub(crate) fn content_processor<H: Handler>(
         &mut self,
         h: &mut H,
@@ -107,15 +107,39 @@ impl Parser {
         s: usize,
         next_ptr: &mut usize,
     ) -> Result<(), Stop> {
+        self.content_processor_as(h, buf, s, next_ptr, Account::Direct)
+    }
+
+    /// `externalEntityContentProcessor`: [`Parser::content_processor`] with
+    /// `XML_ACCOUNT_ENTITY_EXPANSION`. An external entity parser's bytes
+    /// are never direct either way; the account shows in the debug output
+    /// (D-074). Like C, an external entity parser goes back to
+    /// `contentProcessor` after an internal entity or a CDATA section.
+    pub(crate) fn external_entity_content_processor<H: Handler>(
+        &mut self,
+        h: &mut H,
+        buf: &[u8],
+        s: usize,
+        next_ptr: &mut usize,
+    ) -> Result<(), Stop> {
+        self.content_processor_as(h, buf, s, next_ptr, Account::EntityExpansion)
+    }
+
+    fn content_processor_as<H: Handler>(
+        &mut self,
+        h: &mut H,
+        buf: &[u8],
+        s: usize,
+        next_ptr: &mut usize,
+        account: Account,
+    ) -> Result<(), Stop> {
         // An external entity parser (`m_parentParser`) parses content at
-        // tag level 1 (`externalEntityContentProcessor` and
-        // `contentProcessor` alike; the account makes no difference there
-        // because none of its bytes are direct).
+        // tag level 1, whichever of the two processors runs.
         let start_tag_level = i32::from(self.is_child);
         let have_more = !self.final_buffer;
         match self.decided_enc() {
             Some(k) => {
-                with_enc!(k, e => self.do_content(h, e, start_tag_level, buf, s, next_ptr, have_more, Account::Direct))?;
+                with_enc!(k, e => self.do_content(h, e, start_tag_level, buf, s, next_ptr, have_more, account))?;
             }
             // Only an external entity can reach content before its
             // encoding is known (an empty or very short entity).
@@ -123,7 +147,7 @@ impl Parser {
                 let Enc::Init(init) = self.enc else {
                     return Err(XmlError::UnexpectedState.into());
                 };
-                self.content_undecided(h, init, buf, s, next_ptr, have_more, start_tag_level)?;
+                self.content_undecided(h, init, buf, s, next_ptr, have_more, start_tag_level, account)?;
             }
         }
         let direct = self.direct();
@@ -183,7 +207,7 @@ impl Parser {
             // C starts from `next = NULL`; a scanner that does not write it
             // only returns tokens that do not use it.
             let next = r.next.unwrap_or(s);
-            if !self.diff_tolerated(r.scan, next.saturating_sub(s), Account::Direct)
+            if !self.diff_tolerated(r.scan, buf, s, next, Account::Direct)
             {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }
@@ -358,7 +382,7 @@ impl Parser {
                 }
                 _ => next,
             };
-            if !self.diff_tolerated(tok, account_after.saturating_sub(s), account)
+            if !self.diff_tolerated(tok, buf, s, account_after, account)
             {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }
@@ -423,6 +447,8 @@ impl Parser {
                         // amplification, so C ignores the verdict.
                         let _ = self.diff_tolerated(
                             tok,
+                            &[ch],
+                            0,
                             1,
                             Account::EntityExpansion,
                         );
@@ -779,7 +805,7 @@ impl Parser {
             let r = cdata_section_tok(enc, buf, s);
             // In case of XML_TOK_NONE or XML_TOK_PARTIAL.
             let next = r.next.unwrap_or(s);
-            if !self.diff_tolerated(r.scan, next.saturating_sub(s), account)
+            if !self.diff_tolerated(r.scan, buf, s, next, account)
             {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }
@@ -1399,7 +1425,7 @@ impl Parser {
             converted = false;
             let r = attribute_value_tok(enc, buf, ptr);
             let mut next = r.next.unwrap_or(ptr);
-            if !self.diff_tolerated(r.scan, next.saturating_sub(ptr), account)
+            if !self.diff_tolerated(r.scan, buf, ptr, next, account)
             {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }
@@ -1446,6 +1472,8 @@ impl Parser {
                         // No amplification: C records without checking.
                         let _ = self.diff_tolerated(
                             r.scan,
+                            &[ch],
+                            0,
                             1,
                             Account::EntityExpansion,
                         );

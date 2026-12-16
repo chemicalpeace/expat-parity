@@ -1025,7 +1025,7 @@ impl Parser {
             // XmlEntityValueTok doesn't always set the last arg.
             let mut next = r.next.unwrap_or(ptr);
             *next_out = next;
-            if !self.diff_tolerated(r.scan, next.saturating_sub(ptr), account)
+            if !self.diff_tolerated(r.scan, buf, ptr, next, account)
             {
                 return Err(XmlError::AmplificationLimitBreach.into());
             }

@@ -33,9 +33,9 @@
 //! (`scanPtr`) once it is done. The search stack is a tracked allocation
 //! of one pointer per entry of the entity table, like C's.
 //!
-//! The entity statistics that C's `EXPAT_ENTITY_DEBUG` output reports
-//! (`m_entity_stats`) are not ported (they are only printed), so the
-//! depth bookkeeping of the search is left out.
+//! The depth bookkeeping of the search (`m_entity_stats`) is only kept
+//! while `EXPAT_ENTITY_DEBUG` output is on (D-074), since it is only
+//! printed.
 
 use crate::fallible::TryGrow;
 use super::dtd::EntityRef;
@@ -300,6 +300,10 @@ impl Parser {
     /// stored back into the entity, like C's `e->scanPtr` and
     /// `e->expandedSize = sizeSoFar`.
     fn scan_entity(&mut self, r: EntityRef) -> EntityScanResult {
+        if self.dtd.entity(r).is_none() {
+            return EntityScanResult::Complete;
+        }
+        self.debug_entity(r, "START");
         let Some(e) = self.dtd.entity(r) else {
             return EntityScanResult::Complete;
         };
@@ -317,6 +321,7 @@ impl Parser {
             e.scan_pos = pos;
             e.expanded_size = size;
         }
+        self.debug_entity(r, "STOP ");
         result
     }
 
@@ -350,17 +355,21 @@ impl Parser {
         let mut stack: alloc::vec::Vec<EntityRef> = alloc::vec::Vec::new();
         stack.try_push(root)?;
         self.set_being_analyzed(root, true);
+        self.debug_deeper();
         while let Some(&e) = stack.last() {
             match self.scan_entity(e) {
                 EntityScanResult::Overflow => {
                     // The parse is dead; the marks of the stacked entities
                     // stay set, like C's.
                     self.tracker.t.free(stack_bytes);
+                    // `expandedSize` overflowed: `SIZE_MAX`.
+                    self.debug_abort(u64::try_from(usize::MAX).unwrap_or(u64::MAX));
                     return Err(XmlError::AmplificationLimitBreach.into());
                 }
                 EntityScanResult::Complete => {
                     self.set_being_analyzed(e, false);
                     stack.pop();
+                    self.debug_shallower();
                 }
                 EntityScanResult::Blocked(blocker) => {
                     // A blocker's size is still uncomputed and it is never
@@ -368,6 +377,7 @@ impl Parser {
                     // most once.
                     stack.try_push(blocker)?;
                     self.set_being_analyzed(blocker, true);
+                    self.debug_deeper();
                 }
             }
         }
@@ -395,6 +405,7 @@ impl Parser {
         }
         let expanded = self.dtd.entity(r).map_or(0, |e| e.expanded_size);
         if expanded > 0 && !self.accounting.amplification_tolerated(expanded) {
+            self.debug_abort(expanded);
             return Err(XmlError::AmplificationLimitBreach.into());
         }
         Ok(())
