@@ -249,4 +249,8 @@ with allocation failures, white-box).
    `0.1.0-beta.3` (2026-12-13) follows libexpat 2.11.0 (D-069) and allows
    several external entity parsers created outside a handler in
    `expat-capi` (D-070).
+   `0.1.0-beta.4` (2026-12-18) adds ClusterFuzzLite (D-071), the `xmlwf`
+   and `run-xmltest` comparison (D-072), the rewritten README section on
+   differences (D-073) and `EXPAT_ACCOUNTING_DEBUG` and
+   `EXPAT_ENTITY_DEBUG` in `expat-capi` (D-074).
 7. Phase 4: long fuzzing runs, coverage, benchmarks against C.
