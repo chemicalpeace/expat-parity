@@ -2438,3 +2438,45 @@ recorded in DIVERGENCES.md.
   `nested_element_false_positive`: 21; `tree`: 45 on the second
   subparser), while the vendored 2.11.0 aborts under AddressSanitizer.
 
+## D-076 Attribute defaulting over valued declarations only (2026-12-19)
+
+- **Problem.** CVE-2026-141595 (libexpat through 2.11.0, fixed in master
+  by PR #1535, merge d6febd89): `storeAtts` loops over all of an element's
+  attribute declarations for every start tag, also those without a
+  default value (`#IMPLIED`, `#REQUIRED`). A DTD with many such
+  declarations and a document with many start tags take time proportional
+  to their product. The port had the same loop (5000 `#IMPLIED`
+  declarations, 20000 start tags: 63 ms in a release build).
+- **Decision.** `ElementType::value_default_index` lists the indices of
+  the declarations with a value, in declaration order, as master's
+  `valueDefaultIndex`; `define_attribute` appends to it and the DTD copy
+  of an external entity parser rebuilds it. The defaulting loop reads only
+  those entries (4 ms for the same document). Its Rust memory is reserved
+  before the tracker's record, as elsewhere (D-061).
+- **Not ported (yet).** Master allocates the index through the parser's
+  allocator, which adds allocations to its counts. The port's allocation
+  tracker keeps 2.11.0's counts until the next libexpat release port.
+- **Check.** `crates/expat/tests/default_attributes.rs` (defaults applied,
+  their order and the specified count, also in an external entity parser)
+  and the oracle comparisons of the workspace tests, unchanged.
+
+## D-077 Suspension inside a CDATA section of an internal entity (2026-12-19)
+
+- **Problem.** CVE-2026-141596 (libexpat through 2.11.0, fixed in master
+  by PR #1545, merge c878885f): when a handler suspends the parser inside
+  a CDATA section that comes from an internal entity, `doContent` sets
+  `cdataSectionProcessor`, which resumes in the document's buffer rather
+  than in the entity's text; libexpat 2.11.0 can dereference `NULL`
+  there. The port mirrored the processor change: no crash, but the same
+  wrong result (libexpat's test document gives `abZ</doc>` and
+  `XML_ERROR_UNCLOSED_CDATA_SECTION`).
+- **Decision.** As in master: `Entity::inside_cdata` is set when the
+  section is suspended inside an open internal entity, the processor
+  stays `InternalEntity`, and `internal_entity_processor` resumes with
+  `do_cdata_section` until the section ends, then clears the flag and
+  re-enters. The entity counts as incomplete while the flag is set.
+- **Check.** `crates/expat/tests/cdata_entity_suspend.rs` (master's two
+  tests and a case with nested entities and a document CDATA section). A
+  C program with the same documents gives identical status, error code
+  and character data with the drop-in library and with libexpat master.
+

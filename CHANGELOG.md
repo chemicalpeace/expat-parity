@@ -17,6 +17,18 @@ All notable changes are documented here. The format follows
   parser leaves the declaration changed, `<!ELEMENT` inside a declaration
   in progress is a syntax error, and closing or extending a group with no
   open group is a syntax error.
+- Attribute defaulting (D-076), from libexpat master (PR #1535,
+  CVE-2026-141595): a start tag reads only the declarations with a
+  default value. Before, every start tag scanned all of the element's
+  attribute declarations, so many `#IMPLIED` declarations made parsing
+  time grow with their number times the number of start tags (5000
+  declarations and 20000 start tags: 63 ms before, 4 ms after).
+- Suspension inside a CDATA section of an internal entity (D-077), from
+  libexpat master (PR #1545, CVE-2026-141596): the parse resumes inside
+  the section. Before, as in libexpat 2.11.0, it resumed as document
+  content, which gave wrong character data and a spurious
+  `XML_ERROR_UNCLOSED_CDATA_SECTION`; libexpat 2.11.0 can also crash
+  there.
 
 ### Added
 - `ErrorCode::NotSafeToStart` (`XML_ERROR_NOT_SAFE_TO_START`, 45, from
