@@ -274,9 +274,23 @@ impl Dtd {
                     value,
                 });
             }
+            // `valueDefaultIndex` of the copy (D-076).
+            let mut value_default_index = Vec::new();
+            if !failed {
+                let with_value = default_atts.iter().filter(|d| d.value.is_some()).count();
+                failed = value_default_index.try_room(with_value).is_err();
+                if !failed {
+                    for (i, d) in default_atts.iter().enumerate() {
+                        if d.value.is_some() {
+                            value_default_index.push(i);
+                        }
+                    }
+                }
+            }
             // The partial copy stays in the new DTD (C fills `newE` in
             // place), so that releasing it frees what was allocated.
             if let Some(e) = n.element_types.value_mut(nid) {
+                e.value_default_index = value_default_index;
                 e.id_att = id_att;
                 e.prefix = prefix;
                 e.default_atts = default_atts;
@@ -343,6 +357,7 @@ impl Dtd {
                         notation,
                         open: false,
                         has_more: false,
+                        inside_cdata: false,
                         is_param: e.is_param,
                         is_internal: e.is_internal,
                         // `lookup` zeroes the new entry; `scanPtr` is set
