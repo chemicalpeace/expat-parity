@@ -79,6 +79,11 @@ pub struct ElementType {
     pub id_att: Option<EntryId>,
     /// `defaultAtts`, in declaration order.
     pub default_atts: Vec<DefaultAttribute>,
+    /// `valueDefaultIndex` (libexpat master after 2.11.0, fix for
+    /// CVE-2026-141595; D-076): the indices in `default_atts` of the
+    /// declarations with a default value, so that a start tag does not
+    /// scan the valueless ones (`#IMPLIED`, `#REQUIRED`).
+    pub value_default_index: Vec<usize>,
     /// `defaultAttForName`: for each attribute id, the index in
     /// `default_atts` of its first definition. C keeps a hash table whose
     /// slot order is never observable; a map gives the same lookups.
@@ -110,6 +115,11 @@ pub struct Entity {
     pub open: bool,
     /// `hasMore`: the entity has not been completely processed.
     pub has_more: bool,
+    /// `insideCdata` (libexpat master after 2.11.0, fix for
+    /// CVE-2026-141596; D-077): the parser was suspended inside a CDATA
+    /// section of this internal entity's text, so processing resumes in
+    /// that section.
+    pub inside_cdata: bool,
     /// `is_param`
     pub is_param: bool,
     /// `is_internal`: declared in the internal subset outside a parameter
@@ -471,6 +481,9 @@ impl Dtd {
         }
         // The Rust memory before the tracker's record (D-061).
         t.default_atts.try_room(1)?;
+        if value.is_some() {
+            t.value_default_index.try_room(1)?;
+        }
         t.default_att_for_name.reserve_one()?;
         if t.default_atts.len() == t.alloc_default_atts {
             let count = if t.alloc_default_atts == 0 {
@@ -499,6 +512,9 @@ impl Dtd {
         let index = t.default_atts.len();
         // The first declaration is binding (XML 1.0 3.3).
         t.default_att_for_name.insert_if_absent(att, index)?;
+        if value.is_some() {
+            t.value_default_index.push(index);
+        }
         t.default_atts.push(DefaultAttribute {
             id: att,
             is_cdata,

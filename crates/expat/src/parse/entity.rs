@@ -268,6 +268,17 @@ impl Parser {
                     if let PrologDone::Rescan(_) = done {
                         return Err(XmlError::UnexpectedState.into());
                     }
+                } else if self.dtd.entity(r).is_some_and(|e| e.inside_cdata) {
+                    // Resume the CDATA section the parser was suspended in
+                    // (D-077).
+                    let mut start = Some(processed);
+                    self.do_cdata_section(h, enc, text, &mut start, &mut next, false, Account::EntityExpansion)?;
+                    if start.is_some() {
+                        if let Some(e) = self.dtd.entity_mut(r) {
+                            e.inside_cdata = false;
+                        }
+                        self.reenter = true;
+                    }
                 } else {
                     self.do_content(
                         h,
@@ -283,7 +294,8 @@ impl Parser {
             });
             // Check if entity is complete, if not, mark down how much of it
             // is processed.
-            if next != text.len()
+            let inside_cdata = self.dtd.entity(r).is_some_and(|e| e.inside_cdata);
+            if (next != text.len() || inside_cdata)
                 && (self.control.get() == Parsing::Suspended
                     || (self.control.get() == Parsing::Parsing && self.reenter))
             {

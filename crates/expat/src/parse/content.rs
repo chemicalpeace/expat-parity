@@ -666,7 +666,18 @@ impl Parser {
                     self.do_cdata_section(h, enc, buf, &mut after, next_ptr, have_more, account)?;
                     match after {
                         None => {
-                            self.processor = Processor::CdataSection;
+                            // Suspended inside the section. In an internal
+                            // entity, the entity's processor resumes it
+                            // (libexpat master, CVE-2026-141596; D-077).
+                            match self.open_internal_entities.last().map(|o| o.entity) {
+                                Some(r) => {
+                                    if let Some(e) = self.dtd.entity_mut(r) {
+                                        e.inside_cdata = true;
+                                    }
+                                    self.processor = Processor::InternalEntity;
+                                }
+                                None => self.processor = Processor::CdataSection,
+                            }
                             return Ok(());
                         }
                         // The loop goes on after the end of the section.
@@ -787,7 +798,7 @@ impl Parser {
     /// `doCdataSection`. `start` is the C `*startPtr`: set to the end of
     /// the section when it closes, `None` while it is still open.
     #[allow(clippy::too_many_arguments)] // reason: mirrors the C signature of doCdataSection.
-    fn do_cdata_section<E: Encoding, H: Handler>(
+    pub(crate) fn do_cdata_section<E: Encoding, H: Handler>(
         &mut self,
         h: &mut H,
         enc: &E,
@@ -984,9 +995,9 @@ impl Parser {
             .map_err(no_mem)?;
         // The element type's defaults are read in place: nothing below
         // changes the element types.
-        let (et_prefix, et_id_att, n_default) = match self.dtd.element_types.value(et_id) {
-            Some(et) => (et.prefix, et.id_att, et.default_atts.len()),
-            None => (None, None, 0),
+        let (et_prefix, et_id_att, n_default, n_value_default) = match self.dtd.element_types.value(et_id) {
+            Some(et) => (et.prefix, et.id_att, et.default_atts.len(), et.value_default_index.len()),
+            None => (None, None, 0, 0),
         };
 
         // Get the attributes from the tokenizer. (libexpat 2.11.0 dropped
@@ -1106,14 +1117,14 @@ impl Parser {
             _ => self.id_att_index = -1,
         }
 
-        // Do attribute defaulting.
-        for k in 0..n_default {
-            let Some(da) = self
-                .dtd
-                .element_types
-                .value(et_id)
-                .and_then(|et| et.default_atts.get(k))
-            else {
+        // Do attribute defaulting, over the declarations with a value only
+        // (libexpat master, CVE-2026-141595; D-076).
+        for k in 0..n_value_default {
+            let Some(da) = self.dtd.element_types.value(et_id).and_then(|et| {
+                et.value_default_index
+                    .get(k)
+                    .and_then(|&i| et.default_atts.get(i))
+            }) else {
                 break;
             };
             let da_id = da.id;
