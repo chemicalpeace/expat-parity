@@ -5,6 +5,8 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0-beta.5] - 2026-12-19
+
 ### Fixed
 - Element declarations across parameter entity parsers (D-075), from
   libexpat master after 2.11.0 (PR #1575, CVE-2026-154165). An external

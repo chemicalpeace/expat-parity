@@ -2,7 +2,7 @@
 //! a stream-oriented XML 1.0 parser, verified against the vendored C
 //! reference by differential testing and fuzzing.
 //!
-//! **`0.1.0-beta.4` is experimental**: an early-use MVP whose public API
+//! **`0.1.0-beta.5` is experimental**: an early-use MVP whose public API
 //! covers only part of libexpat's (see [Differences from libexpat](#differences-from-libexpat)) and
 //! may change before 0.1.0.
 //!

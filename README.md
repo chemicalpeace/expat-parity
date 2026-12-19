@@ -4,7 +4,7 @@ A memory-safe Rust port of [libexpat](https://github.com/libexpat/libexpat)
 2.11.0, the stream-oriented XML parser, verified by differential testing and
 fuzzing against the vendored C reference. The crate is published as `expat`.
 
-> **Status: `0.1.0-beta.4`, experimental.** This is an early-use MVP: the
+> **Status: `0.1.0-beta.5`, experimental.** This is an early-use MVP: the
 > parser core (tokenizer, prolog, content, namespaces, DTD, internal
 > entities, allocation limits) is ported and compared with libexpat, but the public
 > API covers only part of libexpat's (see [Differences from libexpat](#differences-from-libexpat)), may
@@ -25,7 +25,7 @@ in [`docs/ARCHITECTURE.md`](https://github.com/chemicalpeace/expat-parity/blob/m
 
 ```toml
 [dependencies]
-expat = "=0.1.0-beta.4"
+expat = "=0.1.0-beta.5"
 ```
 
 The parser is fed the document in one or more pieces; the last piece is
