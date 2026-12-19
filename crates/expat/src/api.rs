@@ -1140,6 +1140,10 @@ error_codes! {
     AmplificationLimitBreach,
     /// `XML_ERROR_NOT_STARTED`
     NotStarted,
+    /// `XML_ERROR_NOT_SAFE_TO_START` (libexpat master after 2.11.0): an
+    /// external entity parser could not start because another parser
+    /// that shares its DTD is in use (C interface only)
+    NotSafeToStart,
 }
 
 impl ErrorCode {
@@ -1226,6 +1230,7 @@ impl ErrorCode {
                 "limit on input amplification factor (from DTD and entities) breached"
             }
             ErrorCode::NotStarted => "parser not started",
+            ErrorCode::NotSafeToStart => "parser not safe to start",
         }
     }
 }
@@ -1272,7 +1277,7 @@ mod tests {
     /// here.)
     #[test]
     fn there_are_44_error_codes() {
-        assert_eq!(ErrorCode::ALL.len(), 44);
+        assert_eq!(ErrorCode::ALL.len(), 45);
     }
 
     /// Writes `data` into the space of `p.buffer`, or returns its error.

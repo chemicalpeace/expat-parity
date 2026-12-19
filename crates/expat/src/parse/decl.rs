@@ -705,6 +705,10 @@ impl Parser {
                         return Err(XmlError::Syntax.into());
                     }
                     if self.dtd.in_eldecl && cur == 0 {
+                        // libexpat master (D-075): no open group.
+                        if self.dtd.scaff_level == 0 {
+                            return Err(XmlError::Syntax.into());
+                        }
                         let top = self.current_scaffold_group();
                         if let Some(sc) = self.dtd.scaffold.get_mut(top)
                             && sc.kind != ContentType::Mixed
@@ -722,6 +726,11 @@ impl Parser {
                 hd = self.param_entity_ref(h, enc, buf, role, s, next)?;
             }
             Role::ElementName => {
+                // libexpat master (D-075): `<!ELEMENT ...>` does not nest,
+                // also not across parsers that share the DTD.
+                if self.dtd.in_eldecl {
+                    return Err(XmlError::Syntax.into());
+                }
                 if self.handlers.element_decl {
                     self.decl_element_type = Some(self.get_element_type(enc, buf, s, next)?);
                     self.dtd.scaff_level = 0;
@@ -755,6 +764,9 @@ impl Parser {
             }
             Role::ContentPcdata => {
                 if self.dtd.in_eldecl {
+                    if self.dtd.scaff_level == 0 {
+                        return Err(XmlError::Syntax.into());
+                    }
                     let top = self.current_scaffold_group();
                     if let Some(sc) = self.dtd.scaffold.get_mut(top) {
                         sc.kind = ContentType::Mixed;
@@ -794,7 +806,11 @@ impl Parser {
             Role::GroupClose | Role::GroupCloseOpt | Role::GroupCloseRep | Role::GroupClosePlus => {
                 if self.dtd.in_eldecl {
                     hd = !self.handlers.element_decl;
-                    self.dtd.scaff_level = self.dtd.scaff_level.saturating_sub(1);
+                    // libexpat master (D-075): no open group to close.
+                    if self.dtd.scaff_level == 0 {
+                        return Err(XmlError::Syntax.into());
+                    }
+                    self.dtd.scaff_level -= 1;
                     let idx = self
                         .dtd
                         .scaff_index
@@ -805,7 +821,7 @@ impl Parser {
                         sc.quant = quant_of(role);
                     }
                     if self.dtd.scaff_level == 0 {
-                        if self.handlers.element_decl {
+                        if self.handlers.element_decl && self.dtd.scaff_count > 0 {
                             // `build_model` allocates with the plain
                             // `malloc_fcn` (outside the tracker): the nodes
                             // and their names in one block.

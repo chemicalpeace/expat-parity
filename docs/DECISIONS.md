@@ -2387,3 +2387,54 @@ recorded in DIVERGENCES.md.
   on Windows until the job's six-hour limit. A value longer than 63
   bytes counts as unset. The test and coverage jobs now stop after two
   hours.
+
+## D-075 Element declarations across parameter entity parsers (2026-12-19)
+
+- **Problem.** CVE-2026-154165 (libexpat through 2.11.0, fixed in master
+  by PR #1575, merge d2fde09e, not yet released): a parameter entity
+  parser shares the document's DTD, including `in_eldecl`, `scaffLevel`
+  and `scaffCount` of an element declaration in progress. An entity whose
+  parser starts another declaration inside it, or leaves one unfinished,
+  makes `XML_ROLE_GROUP_CLOSE` in the document's parser index
+  `scaffIndex[-1]` (out-of-bounds write, reproduced with AddressSanitizer
+  on the vendored 2.11.0 with libexpat's test
+  `test_misc_shared_dtd_robustness_linear`). The port shares the same
+  state (D-032) but used `saturating_sub` and checked indexing, so it did
+  not write out of bounds; it called the element declaration handler with
+  a model without nodes, and `expat-capi` passed the program a
+  zero-sized block as `XML_Content` (an out-of-bounds read for any
+  program that looks at the root node).
+- **Decision.** Port the fix ahead of the next libexpat release:
+  - Around each external entity reference handler call with a `NULL`
+    context (`external_param_entity`), save `in_eldecl` and `scaff_level`;
+    when the call leaves either changed, restore both and fail the
+    reference (`XML_ERROR_EXTERNAL_ENTITY_HANDLING`), as
+    `callExternalEntityRefHandler` does.
+  - `XML_ROLE_ELEMENT_NAME` with a declaration in progress is a syntax
+    error. `XML_ROLE_GROUP_CHOICE` (first connector),
+    `XML_ROLE_CONTENT_PCDATA` and `XML_ROLE_GROUP_CLOSE*` with no open
+    group are syntax errors. No model is built from zero nodes.
+  - `XML_ERROR_NOT_SAFE_TO_START` (45) and its text are added. libexpat
+    master returns it when an external entity parser starts while another
+    parser sharing the DTD is busy (`isAnyParserSharingTheDtdBusy`). In
+    `expat-capi` a pending external entity parser (D-070) that cannot take
+    its parent's state returns it; before, the call failed with the error
+    code unset.
+- **Not ported (yet).** Master also sets `in_eldecl` and resets the
+  scaffold on `XML_ROLE_ELEMENT_NAME` without an element declaration
+  handler (commit 898e041c). That changes allocation counts compared with
+  the 2.11.0 oracle for every document with element declarations, and is
+  not needed for memory safety here: without a handler the entity's parser
+  never resets the shared scaffold, so it cannot unbalance it. It comes
+  with the next libexpat release port. libexpat's 2.11.0 header (installed
+  with the drop-in library) does not name code 45.
+- **Check.** `crates/expat/tests/shared_dtd.rs` (public API: the linear
+  case, a complete nested declaration, declarations from an entity between
+  declarations still accepted) and
+  `nested_element_declaration_across_parsers_fails` plus the
+  `XML_ERROR_NOT_SAFE_TO_START` assertion in `expat-capi`. A C program
+  with libexpat's three new tests gives the same status and error codes
+  with the drop-in library as with libexpat master (`linear` and
+  `nested_element_false_positive`: 21; `tree`: 45 on the second
+  subparser), while the vendored 2.11.0 aborts under AddressSanitizer.
+

@@ -434,12 +434,72 @@ fn several_external_entity_parsers_outside_a_handler() {
         assert_eq!(parse(one, b"<!ELEMENT x ANY>", false), XML_STATUS_OK);
         // `one` holds `p` until it is freed.
         assert_eq!(parse(two, b"<!ELEMENT y ANY>", true), XML_STATUS_ERROR);
+        assert_eq!(XML_GetErrorCode(two), error(ErrorCode::NotSafeToStart));
         assert_eq!(parse(p, b"</a>", true), XML_STATUS_ERROR);
         assert_eq!(parse(one, b"<!ENTITY f 'w'>", true), XML_STATUS_OK);
         XML_ParserFree(one);
         assert_eq!(parse(two, b"<!ELEMENT y ANY>", true), XML_STATUS_OK);
         XML_ParserFree(two);
         assert_eq!(parse(p, b"</a>", true), XML_STATUS_OK);
+        XML_ParserFree(p);
+    }
+}
+
+unsafe extern "C" fn free_model(arg: *mut c_void, _name: *const XML_Char, model: *mut XML_Content) {
+    // SAFETY: the handler argument is the parser (`XML_UseParserAsHandlerArg`)
+    // and the model was handed to this handler.
+    unsafe {
+        assert!((*model).r#type != 0, "empty model");
+        XML_FreeContentModel(arg.cast(), model);
+    }
+}
+
+/// `test_misc_shared_dtd_robustness_linear` of libexpat master: entity
+/// `two` starts an element declaration inside the one of entity `one` and
+/// is left unfinished (CVE-2026-154165, D-075).
+unsafe extern "C" fn unfinished_nested_decl(
+    parser: XML_Parser,
+    context: *const XML_Char,
+    _base: *const XML_Char,
+    system_id: *const XML_Char,
+    _public_id: *const XML_Char,
+) -> c_int {
+    // SAFETY: the parser and strings come from the library for this call;
+    // the subparser is freed before returning.
+    unsafe {
+        let (doc, is_final): (&[u8], bool) = if text(system_id) == "one" {
+            (
+                b"<!ENTITY % pe SYSTEM 'two'>\n<!ELEMENT a ((b %pe; ))>\n",
+                true,
+            )
+        } else {
+            (b"<!ELEMENT x ", false)
+        };
+        let sub = XML_ExternalEntityParserCreate(parser, context, std::ptr::null());
+        assert!(!sub.is_null());
+        let st = parse(sub, doc, is_final);
+        XML_ParserFree(sub);
+        c_int::from(st == XML_STATUS_OK)
+    }
+}
+
+#[test]
+fn nested_element_declaration_across_parsers_fails() {
+    // SAFETY: plain creation and setup; the parser is freed once below.
+    unsafe {
+        let p = XML_ParserCreate(std::ptr::null());
+        XML_UseParserAsHandlerArg(p);
+        XML_SetParamEntityParsing(p, 2);
+        XML_SetElementDeclHandler(p, Some(free_model));
+        XML_SetExternalEntityRefHandler(p, Some(unfinished_nested_decl));
+        assert_eq!(
+            parse(p, b"<!DOCTYPE doc SYSTEM 'one'>\n<doc/>", true),
+            XML_STATUS_ERROR
+        );
+        assert_eq!(
+            XML_GetErrorCode(p),
+            error(ErrorCode::ExternalEntityHandling)
+        );
         XML_ParserFree(p);
     }
 }

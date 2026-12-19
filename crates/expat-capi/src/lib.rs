@@ -2416,6 +2416,10 @@ fn run(
         return XML_STATUS_ERROR;
     }
     if !state.materialize() {
+        // Another parser holds the state this external entity parser
+        // would share (libexpat master: `XML_ERROR_NOT_SAFE_TO_START`
+        // when a parser sharing the DTD is busy; D-075).
+        state.error_code.set(error(ErrorCode::NotSafeToStart));
         return XML_STATUS_ERROR;
     }
     let events = state.events();

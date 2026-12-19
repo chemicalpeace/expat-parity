@@ -95,6 +95,9 @@ pub enum XmlError {
     AmplificationLimitBreach,
     /// `XML_ERROR_NOT_STARTED`
     NotStarted,
+    /// `XML_ERROR_NOT_SAFE_TO_START` (libexpat master after 2.11.0, from
+    /// the fix for CVE-2026-154165; D-075)
+    NotSafeToStart,
 }
 
 impl XmlError {

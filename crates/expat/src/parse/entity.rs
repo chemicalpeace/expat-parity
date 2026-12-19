@@ -586,13 +586,23 @@ impl Parser {
             ),
             None => (None, None, None),
         };
-        let ok = h.external_entity_ref(
+        // libexpat master `callExternalEntityRefHandler` (CVE-2026-154165,
+        // D-075): an external entity parser shares this DTD, so it must
+        // leave the element declaration in progress as it found it.
+        let in_eldecl = self.dtd.in_eldecl;
+        let scaff_level = self.dtd.scaff_level;
+        let mut ok = h.external_entity_ref(
             &mut super::ExternalEntities::new(self),
             None,
             base.as_deref(),
             system_id.as_deref(),
             public_id.as_deref(),
         );
+        if self.dtd.in_eldecl != in_eldecl || self.dtd.scaff_level != scaff_level {
+            self.dtd.in_eldecl = in_eldecl;
+            self.dtd.scaff_level = scaff_level;
+            ok = false;
+        }
         if open {
             self.debug_entity_close(r);
             self.set_entity_open(r, false);
