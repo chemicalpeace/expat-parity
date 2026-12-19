@@ -2479,4 +2479,10 @@ recorded in DIVERGENCES.md.
   tests and a case with nested entities and a document CDATA section). A
   C program with the same documents gives identical status, error code
   and character data with the drop-in library and with libexpat master.
+  `scripts/capi-check.sh` compares the drop-in library with libexpat
+  2.11.0 on the test vectors with suspension at every event, so its C side
+  now gets master's fix from `scripts/patches/cve-2026-141596.patch`,
+  applied to a copy of the vendored sources (the vendored tree stays as
+  released). Without it, the vectors with CDATA sections in internal
+  entities differ in exactly this way.
 
