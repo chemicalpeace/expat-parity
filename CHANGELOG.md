@@ -5,6 +5,26 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Element declarations across parameter entity parsers (D-075), from
+  libexpat master after 2.11.0 (PR #1575, CVE-2026-154165). An external
+  parameter entity parser shares the document's DTD, including an element
+  declaration in progress. libexpat 2.11.0 writes out of bounds when the
+  entity's parser changes that declaration; the port did not write out of
+  bounds, but reported a content model without nodes, and the C interface
+  handed the program a zero-sized `XML_Content` block. Now an external
+  entity reference fails (`XML_ERROR_EXTERNAL_ENTITY_HANDLING`) when its
+  parser leaves the declaration changed, `<!ELEMENT` inside a declaration
+  in progress is a syntax error, and closing or extending a group with no
+  open group is a syntax error.
+
+### Added
+- `ErrorCode::NotSafeToStart` (`XML_ERROR_NOT_SAFE_TO_START`, 45, from
+  libexpat master): in the C interface, an external entity parser created
+  outside a handler that cannot start because another parser holds the
+  state it shares now fails with this code instead of leaving the error
+  code unset. The installed `expat.h` is still 2.11.0's and does not name it.
+
 ## [0.1.0-beta.4] - 2026-12-18
 
 ### Added

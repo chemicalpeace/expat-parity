@@ -253,4 +253,6 @@ with allocation failures, white-box).
    and `run-xmltest` comparison (D-072), the rewritten README section on
    differences (D-073) and `EXPAT_ACCOUNTING_DEBUG` and
    `EXPAT_ENTITY_DEBUG` in `expat-capi` (D-074).
+   Unreleased: the libexpat master fix for CVE-2026-154165 (element
+   declarations across parameter entity parsers, D-075).
 7. Phase 4: long fuzzing runs, coverage, benchmarks against C.

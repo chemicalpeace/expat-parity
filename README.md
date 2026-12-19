@@ -157,7 +157,7 @@ untrusted input:
 
 - **Unfixed upstream security issues.** This crate follows libexpat 2.11.0
   (including its fixes for CVE-2026-115506, CVE-2026-124317 and
-  CVE-2026-134703), and libexpat 2.11.0 still has security issues that upstream lists as
+  CVE-2026-134703, plus the master fix for CVE-2026-154165, D-075), and libexpat 2.11.0 still has security issues that upstream lists as
   unfixed and whose details are not public
   ([libexpat#1160](https://github.com/libexpat/libexpat/issues/1160)). One of
   them, CVE-2025-66382

@@ -580,7 +580,7 @@ fn t3_random_call_sequences() {
 /// Every public error code, written out because `ErrorCode` is
 /// `#[non_exhaustive]`; `error_texts_match_xml_error_string` checks that it
 /// holds each C value 1..=44 exactly once.
-const ALL_CODES: [ErrorCode; 44] = [
+const ALL_CODES: [ErrorCode; 45] = [
     ErrorCode::NoMemory,
     ErrorCode::Syntax,
     ErrorCode::NoElements,
@@ -625,6 +625,7 @@ const ALL_CODES: [ErrorCode; 44] = [
     ErrorCode::NoBuffer,
     ErrorCode::AmplificationLimitBreach,
     ErrorCode::NotStarted,
+    ErrorCode::NotSafeToStart,
 ];
 
 /// The vendored libexpat header the port is verified against (D-001).
@@ -671,6 +672,15 @@ fn error_codes_match_the_c_header() {
     let names = c_error_names();
     assert_eq!(names.len(), 45, "enum XML_Error has 45 codes in 2.9.0");
     assert_eq!(names.first(), Some(&"NONE"));
+    // `XML_ERROR_NOT_SAFE_TO_START` (45) comes from libexpat master after
+    // 2.11.0 (D-075); the vendored header ends at 44.
+    assert_eq!(
+        ALL_CODES
+            .iter()
+            .filter(|c| c.to_c() == 45)
+            .collect::<Vec<_>>(),
+        [&ErrorCode::NotSafeToStart]
+    );
     for (value, name) in names.iter().enumerate().skip(1) {
         let found: Vec<_> = ALL_CODES
             .iter()
@@ -688,11 +698,16 @@ fn error_texts_match_xml_error_string() {
     values.sort_unstable();
     assert_eq!(
         values,
-        (1..=44).collect::<Vec<u32>>(),
+        (1..=45).collect::<Vec<u32>>(),
         "one code per C value"
     );
     for c in ALL_CODES {
         let value = i32::try_from(c.to_c()).expect("small");
+        if c == ErrorCode::NotSafeToStart {
+            // Not in the vendored 2.11.0; the text of libexpat master.
+            assert_eq!(c.description(), "parser not safe to start");
+            continue;
+        }
         let c_text = expat_oracle::error_string(value)
             .unwrap_or_else(|| panic!("XML_ErrorString({value}) is NULL"));
         assert_eq!(
@@ -703,7 +718,7 @@ fn error_texts_match_xml_error_string() {
         assert_eq!(c.to_string().as_bytes(), c_text.as_slice(), "{c:?}");
     }
     // XML_ERROR_NONE and values outside the enum: C returns NULL; the
-    // public API has no code for any of them (`ErrorCode` holds 1..=44
+    // public API has no code for any of them (`ErrorCode` holds 1..=45,
     // only, and no error is returned with XML_ERROR_NONE).
     for value in [0, -1, 45, 46, 1000, i32::MAX, i32::MIN] {
         assert_eq!(
