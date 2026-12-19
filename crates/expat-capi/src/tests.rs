@@ -464,8 +464,8 @@ unsafe extern "C" fn unfinished_nested_decl(
     system_id: *const XML_Char,
     _public_id: *const XML_Char,
 ) -> c_int {
-    // SAFETY: the parser and strings come from the library for this call;
-    // the subparser is freed before returning.
+    // SAFETY: the parser and strings come from the library for this call,
+    // and the subparser is freed before returning.
     unsafe {
         let (doc, is_final): (&[u8], bool) = if text(system_id) == "one" {
             (
