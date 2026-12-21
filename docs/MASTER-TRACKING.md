@@ -6,7 +6,7 @@ of the next libexpat release (2.12.0) is a small step: behaviour changes
 are ported here ahead of the release, each with its decision entry, and
 the C comparisons switch to the release when it is tagged.
 
-Reviewed up to master `ae760097` (2026-12-18).
+Reviewed up to master `f84d8f16` (2026-12-21).
 
 Status: **ported** (on `main`), **pending** (to port), **n/a** (no
 counterpart in the port: refactoring, comments, C-only build or platform
@@ -37,6 +37,8 @@ details).
 | d900c1b3, 995be5c4, a8bde070, c76d2e86, db1c5f16, 1923f564, a48e7395, 9744d5a8 | Subparser registration; `XML_ParserReset` and `XML_ParserFree` refused on a parent with live subparsers | pending (C interface) |
 | cf702bd1, 5ebca47c, 9c315fc0, 9f78c42b, 64ab6bdd, 7d19adc1, 8e4c46fd | Out-of-memory cleanup in `getAttributeId` and `setElementTypePrefix` | pending (allocation tracker) |
 | c9087a07, e1759e34, e06b823b, f19730c2 | `trimToCompleteUtf8Characters` and malformed UTF-8 | pending (check) |
+| 3352ed9c, efa87103 (#1612) | CR and CR LF in system identifiers become LF (doctype, entity, parameter entity, notation, unparsed entity); the external entity handler sees the normalized form. C normalizes in place after the pool store, so pool sizes are those of the raw literal | pending |
+| 48aca561, d4aa1e5a (#1613) | With namespace processing, the local part of a prefixed DTD name must start with a name start character (`p:-x`, `p:.x`, `p:1x` rejected); Nmtoken enumerations such as `(a:1\|b)` are unchanged. A non-start multibyte character after the colon gives `XML_ERROR_INVALID_TOKEN`, an ASCII one `XML_ERROR_SYNTAX` | pending |
 
 ## No counterpart
 
@@ -47,4 +49,15 @@ details).
 | a49fdca3, caed864c, a1326ac5 | Dead guards and compiler warnings |
 | 8ff9a303, e6883dd8 | Header and testing build details |
 | cd97b390, 7ddf8b03, 3b903282, 37faaa09, 3b0162db | Refactoring and comments |
+| 2baa0cde, 4138b081 | `m_ns` as `bool`, passed to the scanner functions (refactoring for 48aca561) |
+| c409c729, afb5b391, b7172213, 1af6e43b, 895c54c3, a31a68f3, c2aa9778, 1044df00, 338fd267, 6eb88560, f5719c09 (#1604) | `xmlwf` copy mode with external entities (the port has no `xmlwf`) |
+| 1040a2a5, fe4555fd (#1608) | `xml_lpm_fuzzer` content model walk |
+| 18457d26, 9ec448ff (#1610) | README list of unsupported environments |
 | 75a1ba59, 177abc9e | Documentation in `expat.h` |
+
+## Open upstream pull requests to watch
+
+| PR | Change | Note |
+| --- | --- | --- |
+| #1609 | External parameter entities in entity values: `entityValueProcessor` uses `XmlEntityValueTok`, `entityValueTok` checks multibyte sequences, `XML_TOK_PARTIAL_CHAR` handled in `storeEntityValue` (fixes #1577) | not merged; reworked on 2026-12-21 (8 commits). Touches the same code as D-075; port when merged |
+| #1606 | `callStoreEntityValue` in the entity value processors | not merged |
