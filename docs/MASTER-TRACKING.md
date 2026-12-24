@@ -6,7 +6,8 @@ of the next libexpat release (2.12.0) is a small step: behaviour changes
 are ported here ahead of the release, each with its decision entry, and
 the C comparisons switch to the release when it is tagged.
 
-Reviewed up to master `f84d8f16` (2026-12-21).
+Reviewed up to master `f84d8f16` (2026-12-21), plus #1623 (2026-12-24).
+libexpat 2.12.0 is planned for January 2027 (libexpat issue #1618).
 
 Status: **ported** (on `main`), **pending** (to port), **n/a** (no
 counterpart in the port: refactoring, comments, C-only build or platform
@@ -39,6 +40,7 @@ details).
 | c9087a07, e1759e34, e06b823b, f19730c2 | `trimToCompleteUtf8Characters` and malformed UTF-8 | pending (check) |
 | 3352ed9c, efa87103 (#1612) | CR and CR LF in system identifiers become LF (doctype, entity, parameter entity, notation, unparsed entity); the external entity handler sees the normalized form. C normalizes in place after the pool store, so pool sizes are those of the raw literal | pending |
 | 48aca561, d4aa1e5a (#1613) | With namespace processing, the local part of a prefixed DTD name must start with a name start character (`p:-x`, `p:.x`, `p:1x` rejected); Nmtoken enumerations such as `(a:1\|b)` are unchanged. A non-start multibyte character after the colon gives `XML_ERROR_INVALID_TOKEN`, an ASCII one `XML_ERROR_SYNTAX` | pending |
+| 8d073ab0, c4236cd2 (#1623, merge 13360303, 2026-12-24) | `XML_StopParser(parser, XML_TRUE)` called from outside a handler fails with `XML_ERROR_NOT_STARTED` instead of suspending; stopping with `resumable = XML_FALSE` is unchanged | pending (2.12.0) |
 
 ## No counterpart
 
@@ -59,5 +61,5 @@ details).
 
 | PR | Change | Note |
 | --- | --- | --- |
-| #1609 | External parameter entities in entity values: `entityValueProcessor` uses `XmlEntityValueTok`, `entityValueTok` checks multibyte sequences, `XML_TOK_PARTIAL_CHAR` handled in `storeEntityValue` (fixes #1577) | not merged; reworked on 2026-12-21 (8 commits). Touches the same code as D-075; port when merged |
-| #1606 | `callStoreEntityValue` in the entity value processors | not merged |
+| #1609 | External parameter entities in entity values: `entityValueProcessor` uses `XmlEntityValueTok`, `entityValueTok` checks multibyte sequences, `XML_TOK_PARTIAL_CHAR` handled in `storeEntityValue` (fixes #1577) | open, 11 commits as of 2026-12-24. Touches the same code as D-075; pending for the 2.12.0 port, ported once merged |
+| #1606 | `callStoreEntityValue` in the entity value processors | merged (e630fc57), not yet reviewed here |
